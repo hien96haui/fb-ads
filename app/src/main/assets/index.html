@@ -30,7 +30,7 @@ nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:var(--card);b
 <select id="step" onchange="trend()"><option value="1|last_30d">Theo ngày (30 ngày)</option><option value="7|last_90d">Theo đợt 7 ngày (90 ngày)</option><option value="monthly|maximum">Theo tháng (tất cả)</option></select><div id="pt"></div><div id="ch"></div></div>
 <button onclick="fresh=true;load()">Làm mới số liệu</button></section>
 <section hidden><div id="list"><div id="lv" style="display:flex;gap:6px"></div><div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><select id="flt" onchange="refilter('f',this.value)"><option value="on">Đang bật</option><option value="all">Tất cả</option></select><select id="size" onchange="refilter('n',this.value)"><option value="10">10 / trang</option><option value="25">25 / trang</option><option value="100">100 / trang</option></select></div><select id="sort" onchange="sortBy('tb',this.value)"></select><div id="det"></div><div id="tb"></div></div></section>
-<section hidden><div class="box"><label><input type="checkbox" id="bg" onchange="localStorage.bg=this.checked?1:'';setBg()"> Báo sale cả khi tắt màn hình (mọi tài khoản)</label><button onclick="window.A&&A.testNotify()">Thử thông báo</button></div><div class="box"><h3 style="margin-top:0">Rule tổng</h3>
+<section hidden><div class="box"><label><input type="checkbox" id="bg" onchange="localStorage.bg=this.checked?1:'';setBg()"> Báo sale cả khi tắt màn hình (mọi tài khoản)</label><select id="bm" onchange="localStorage.bm=this.value;setBg()"><option value="5">Kiểm tra mỗi 5 phút</option><option value="10">Mỗi 10 phút</option><option value="15">Mỗi 15 phút</option><option value="30">Mỗi 30 phút</option><option value="60">Mỗi 60 phút</option></select><select id="bs" onchange="localStorage.bs=this.value;setBg()"><option value="5">Kêu bíp 5 giây</option><option value="6">6 giây</option><option value="7">7 giây</option><option value="8">8 giây</option><option value="9">9 giây</option><option value="10">10 giây</option></select><button onclick="window.A&&A.testNotify(+$('bs').value)">Thử thông báo</button></div><div class="box"><h3 style="margin-top:0">Rule tổng</h3>
 <select id="rs"><option value="acc">Tổng tài khoản hôm nay</option><option value="camp">Mỗi chiến dịch hôm nay</option></select>
 <select id="rm"></select><select id="ro"><option value=">">lớn hơn hoặc bằng</option><option value="<">nhỏ hơn hoặc bằng</option></select>
 <input id="rv" type="number" placeholder="Giá trị"><input id="rmin" type="number" placeholder="Chỉ xét khi chi tiêu từ">
@@ -143,7 +143,7 @@ function clearSel(){sel.clear();count();const t=tabs.tb;table('tb',t.rows,t.link
 function setBg(){
   if(!window.A)return;
   const on=localStorage.bg&&localStorage.tk;
-  A.bg(on?localStorage.tk:'',on?JSON.stringify([...$('acc').options].filter(o=>o.value).map(o=>({id:o.value,name:o.text}))):'[]');
+  A.bg(on?localStorage.tk:'',on?JSON.stringify([...$('acc').options].filter(o=>o.value).map(o=>({id:o.value,name:o.text}))):'[]',+localStorage.bm||5,+localStorage.bs||5);
 }
 function table(el,rows,link,key='spend',dir=-1){
   tabs[el]={rows,link,key,dir};
@@ -277,10 +277,10 @@ async function check(){
 function logout(){
   if(!confirm('Đăng xuất và xóa token khỏi máy?'))return;
   Object.keys(localStorage).filter(k=>k==='tk'||k.startsWith('c:')||k.startsWith('st:')).forEach(k=>localStorage.removeItem(k));
-  clearInterval(timer);if(window.A){A.keepOn(false);A.bg('','')}location.reload();
+  clearInterval(timer);if(window.A){A.keepOn(false);A.bg('','',5,5)}location.reload();
 }
 M.forEach(m=>$('rm').add(new Option(m[1],m[0])));
-$('np').checked=!!localStorage.np;$('bg').checked=!!localStorage.bg;drawRules();
+$('np').checked=!!localStorage.np;$('bg').checked=!!localStorage.bg;$('bm').value=localStorage.bm||5;$('bs').value=localStorage.bs||5;drawRules();
 ['spend',...M.map(m=>m[0]).slice(1)].forEach(k=>$('sort').add(new Option('Sắp xếp: '+M.find(m=>m[0]===k)[1],k)));$('sort').add(new Option('Sắp xếp: Tên','name'));chips();$('flt').value=localStorage.f||'on';$('size').value=localStorage.n||10;
 if(localStorage.tk)save();else go(3);
 let ty=null,tx=0,last=0;

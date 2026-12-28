@@ -12,21 +12,30 @@ public class Watch extends BroadcastReceiver {
     am.cancel(pi);
     if (delay > 0) am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, System.currentTimeMillis() + delay, pi);
   }
-  static void show(Context c, int id, String title, String text) {
+  static void show(Context c, int id, String title, String text, int sec) {
+    sec = Math.max(5, Math.min(10, sec));
+    String channel = "sale_" + sec;
     NotificationManager nm = c.getSystemService(NotificationManager.class);
-    NotificationChannel ch = new NotificationChannel("sale", "Báo sale", NotificationManager.IMPORTANCE_HIGH);
+    NotificationChannel ch = new NotificationChannel(channel, "Báo sale " + sec + " giây", NotificationManager.IMPORTANCE_HIGH);
     ch.enableVibration(true);
-    ch.setVibrationPattern(new long[]{0, 500, 200, 500});
+    ch.setSound(android.net.Uri.parse("android.resource://com.fbads.track/" + c.getResources().getIdentifier("beep" + sec, "raw", c.getPackageName())),
+      new android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_NOTIFICATION).build());
+    ch.setVibrationPattern(pattern(sec));
     nm.createNotificationChannel(ch);
     PendingIntent open = PendingIntent.getActivity(c, 0, new Intent(c, MainActivity.class), PendingIntent.FLAG_IMMUTABLE);
-    nm.notify(id, new Notification.Builder(c, "sale").setSmallIcon(android.R.drawable.stat_notify_more)
+    nm.notify(id, new Notification.Builder(c, channel).setSmallIcon(android.R.drawable.stat_notify_more)
       .setContentTitle(title).setContentText(text).setContentIntent(open).setAutoCancel(true).build());
+  }
+  static long[] pattern(int sec) {
+    long[] v = new long[sec * 2];
+    for (int i = 1; i < v.length; i++) v[i] = i % 2 == 1 ? 700 : 300;
+    return v;
   }
   @Override public void onReceive(Context c, Intent i) {
     SharedPreferences p = c.getSharedPreferences("w", 0);
     String token = p.getString("tk", "");
     if (token.isEmpty()) return;
-    schedule(c, 300000);
+    schedule(c, p.getInt("min", 5) * 60000L);
     PendingResult done = goAsync();
     new Thread(() -> {
       try {
@@ -49,7 +58,7 @@ public class Watch extends BroadcastReceiver {
           String day = row.getString("date_start"), last = p.getString("d" + id, null);
           int old = day.equals(last) ? p.getInt("n" + id, 0) : 0;
           if (last != null && n > old)
-            show(c, k + 1, "Có " + (n - old) + " sale mới", accounts.getJSONObject(k).getString("name") + ": hôm nay " + n + " purchase");
+            show(c, k + 1, "Có " + (n - old) + " sale mới", accounts.getJSONObject(k).getString("name") + ": hôm nay " + n + " purchase", p.getInt("sec", 5));
           p.edit().putString("d" + id, day).putInt("n" + id, n).apply();
         }
       } catch (Exception e) {
