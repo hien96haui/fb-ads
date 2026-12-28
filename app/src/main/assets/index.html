@@ -1,0 +1,78 @@
+<!doctype html><html lang="vi"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+body{margin:0;padding:12px;font:14px sans-serif;background:#eef1f4;color:#14202b}
+input,select,button{font:inherit;padding:10px;border:1px solid #bcc6d0;border-radius:6px;background:#fff;width:100%;box-sizing:border-box;margin-bottom:8px}
+button{background:#14532d;color:#fff}
+.g{display:grid;grid-template-columns:1fr 1fr;gap:1px;background:#cfd6dd}
+.g div{background:#fff;padding:10px}.g b{display:block;font-size:18px}
+svg{width:100%;background:#fff;margin-bottom:8px}
+.w{overflow-x:auto;background:#fff;margin-top:8px}table{border-collapse:collapse;white-space:nowrap}td,th{padding:8px;border-bottom:1px solid #e3e7eb;text-align:right}td:first-child,th:first-child{text-align:left}
+</style>
+<details id="cfg"><summary>Cài đặt token</summary><input id="tk" type="password" placeholder="Access token (quyền ads_read)"><button onclick="save()">Lưu và tải tài khoản</button></details>
+<select id="acc" onchange="load()"></select>
+<select id="range" onchange="load()">
+<option value="today">Hôm nay</option><option value="yesterday">Hôm qua</option><option value="this_week_mon_today">Tuần này</option><option value="last_week_mon_sun">Tuần trước</option><option value="last_7d" selected>7 ngày qua</option><option value="last_30d">30 ngày qua</option><option value="this_month">Tháng này</option><option value="last_month">Tháng trước</option><option value="maximum">Tất cả</option></select>
+<button onclick="load()">Làm mới</button><p id="msg"></p><div id="sum" class="g"></div>
+<p><select id="met" onchange="chart()"></select></p><div id="ch"></div>
+<h3>Chiến dịch</h3><div class="w"><table id="tb"></table></div>
+<script>
+const API='https://graph.facebook.com/v27.0/',$=i=>document.getElementById(i);
+const M=[['spend','Chi tiêu'],['impressions','Hiển thị'],['clicks','Click'],['ctr','CTR %'],['cpm','CPM'],['cpc','CPC'],['atc','Thêm giỏ (ATC)'],['co','Checkout'],['pur','Purchase'],['cpa','Chi phí/Purchase'],['val','Doanh thu'],['roas','ROAS']];
+let days=[],run=0,cur='';
+M.forEach(m=>$('met').add(new Option(m[1],m[0])));
+const F=n=>(+n||0).toLocaleString('vi-VN',{maximumFractionDigits:2});
+const esc=s=>String(s).replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');
+async function get(path,p){
+  let u=API+path+'?'+new URLSearchParams({limit:500,...p,access_token:localStorage.tk}),out=[];
+  while(u){const j=await(await fetch(u)).json();if(j.error)throw Error(j.error.message);out.push(...j.data);u=j.paging&&j.paging.next}
+  return out;
+}
+function row(r){
+  const act=(a,t)=>+((r[a]||[]).find(x=>x.action_type===t)||{}).value||0;
+  const o={...r,atc:act('actions','omni_add_to_cart'),co:act('actions','omni_initiated_checkout'),pur:act('actions','omni_purchase'),val:act('action_values','omni_purchase')};
+  o.cpa=o.pur?r.spend/o.pur:0;o.roas=+r.spend?o.val/r.spend:0;return o;
+}
+async function save(){
+  localStorage.tk=$('tk').value.trim()||localStorage.tk||'';
+  try{
+    const a=await get('me/adaccounts',{fields:'name,currency'});
+    $('acc').innerHTML='';a.forEach(x=>{const o=new Option(x.name+' ('+x.currency+')',x.id);o.dataset.c=x.currency;$('acc').add(o)});
+    $('tk').value='';$('cfg').open=false;load();
+  }catch(e){$('msg').textContent='Lỗi: '+e.message}
+}
+async function load(){
+  const id=$('acc').value;if(!id)return;
+  const n=++run,range=$('range').value;cur=$('acc').selectedOptions[0].dataset.c;
+  $('msg').textContent='Đang tải…';$('sum').innerHTML=$('ch').innerHTML=$('tb').innerHTML='';
+  const q={date_preset:range,fields:'spend,impressions,clicks,ctr,cpm,cpc,actions,action_values'};
+  try{
+    const [t,d,c,cp,as]=await Promise.all([
+      get(id+'/insights',q),
+      get(id+'/insights',{...q,time_increment:range==='maximum'?'monthly':1}),
+      get(id+'/insights',{...q,level:'campaign',fields:q.fields+',campaign_id,campaign_name'}),
+      get(id+'/campaigns',{fields:'daily_budget,lifetime_budget,effective_status'}),
+      get(id+'/adsets',{fields:'campaign_id,daily_budget,effective_status'})]);
+    if(n!==run)return;
+    const off=['CLP','COP','CRC','HUF','ISK','IDR','JPY','KRW','PYG','TWD','VND'].includes(cur)?1:100;
+    const budget={};let total=0;
+    cp.forEach(x=>{
+      const on=x.effective_status==='ACTIVE';
+      const sets=as.filter(s=>s.campaign_id===x.id&&s.effective_status==='ACTIVE');
+      const day=(+x.daily_budget||sets.reduce((v,s)=>v+(+s.daily_budget||0),0))/off;
+      if(on)total+=day;
+      budget[x.id]=(on?'':'(tắt) ')+(day?F(day)+'/ngày':x.lifetime_budget?F(x.lifetime_budget/off)+' trọn đời':'-');
+    });
+    const s=row(t[0]||{spend:0});
+    $('sum').innerHTML=[['Ngân sách ngày đang bật',total],...M.map(m=>[m[1],s[m[0]]])].map(x=>'<div>'+x[0]+'<b>'+F(x[1])+'</b></div>').join('');
+    days=d.map(row);chart();
+    const cols=M.filter(m=>m[0]!=='impressions');
+    $('tb').innerHTML='<tr><th>Tên<th>Ngân sách'+cols.map(m=>'<th>'+m[1]).join('')+'</tr>'+c.map(row).sort((a,b)=>b.spend-a.spend).map(r=>'<tr><td>'+esc(r.campaign_name)+'<td>'+(budget[r.campaign_id]||'-')+cols.map(m=>'<td>'+F(r[m[0]])).join('')+'</tr>').join('');
+    $('msg').textContent='Đơn vị tiền: '+cur+(t.length?'':'. Không có dữ liệu trong khoảng này.');
+  }catch(e){if(n===run)$('msg').textContent='Lỗi: '+e.message}
+}
+function chart(){
+  const k=$('met').value,v=days.map(r=>+r[k]||0),max=Math.max(...v,0)||1,w=360/(v.length||1);
+  $('ch').innerHTML=v.length?'<svg viewBox="0 0 360 180"><text x="4" y="12" font-size="10">Cao nhất: '+F(max)+'</text>'+v.map((y,i)=>'<rect x="'+i*w+'" y="'+(162-y/max*142)+'" width="'+w*.8+'" height="'+y/max*142+'" fill="#15803d" onclick="$(\'msg\').textContent=\''+days[i].date_start+': '+F(y)+'\'"/>').join('')+'<text x="0" y="176" font-size="10">'+days[0].date_start+'</text><text x="360" y="176" font-size="10" text-anchor="end">'+days[days.length-1].date_start+'</text></svg>':'';
+}
+if(localStorage.tk)save();else $('cfg').open=true;
+</script></html>
