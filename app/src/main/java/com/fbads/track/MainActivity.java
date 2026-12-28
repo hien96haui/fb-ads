@@ -25,10 +25,10 @@ public class MainActivity extends Activity {
     w.loadUrl("file:///android_asset/index.html");
   }
   @JavascriptInterface public void bg(String token, String accounts, int minutes, int seconds) {
-    getSharedPreferences("w", 0).edit().clear().putString("tk", token).putString("acc", accounts).putInt("min", Math.max(5, minutes)).putInt("sec", seconds).apply();
+    getSharedPreferences("w", 0).edit().putString("tk", token).putString("acc", accounts).putInt("min", Math.max(5, minutes)).putInt("sec", seconds).apply();
     if (!token.isEmpty() && android.os.Build.VERSION.SDK_INT >= 33)
-      requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 1);
-    Watch.schedule(this, token.isEmpty() ? 0 : 5000);
+      runOnUiThread(() -> { if (checkSelfPermission("android.permission.POST_NOTIFICATIONS") != android.content.pm.PackageManager.PERMISSION_GRANTED) requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 1); });
+    Watch.schedule(this, token.isEmpty() ? 0 : 1000);
   }
   @JavascriptInterface public void testNotify(int seconds) { Watch.show(this, 99, "Thử báo sale", "Kêu " + seconds + " giây", seconds); }
   @JavascriptInterface public void keepOn(boolean on) {

@@ -6,63 +6,44 @@ import java.util.Scanner;
 import org.json.*;
 
 public class Watch extends BroadcastReceiver {
-  static void schedule(Context c, long delay) {
-    PendingIntent pi = PendingIntent.getBroadcast(c, 1, new Intent(c, Watch.class), PendingIntent.FLAG_IMMUTABLE);
-    AlarmManager am = c.getSystemService(AlarmManager.class);
-    am.cancel(pi);
-    if (delay > 0) am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, System.currentTimeMillis() + delay, pi);
+  static void schedule(Context c,long delay){
+    Intent i=new Intent(c,Monitor.class);
+    if(delay<=0)c.stopService(i); else c.startForegroundService(i);
   }
-  static void show(Context c, int id, String title, String text, int sec) {
-    sec = Math.max(5, Math.min(10, sec));
-    String channel = "sale_" + sec;
-    NotificationManager nm = c.getSystemService(NotificationManager.class);
-    NotificationChannel ch = new NotificationChannel(channel, "Báo sale " + sec + " giây", NotificationManager.IMPORTANCE_HIGH);
+  static void show(Context c,int id,String title,String text,int sec){
+    sec=Math.max(5,Math.min(10,sec));
+    String channel="sale_"+sec;
+    NotificationManager nm=c.getSystemService(NotificationManager.class);
+    NotificationChannel ch=new NotificationChannel(channel,"Báo sale "+sec+" giây",NotificationManager.IMPORTANCE_HIGH);
     ch.enableVibration(true);
-    ch.setSound(android.net.Uri.parse("android.resource://com.fbads.track/" + c.getResources().getIdentifier("beep" + sec, "raw", c.getPackageName())),
-      new android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_NOTIFICATION).build());
-    ch.setVibrationPattern(pattern(sec));
-    nm.createNotificationChannel(ch);
-    PendingIntent open = PendingIntent.getActivity(c, 0, new Intent(c, MainActivity.class), PendingIntent.FLAG_IMMUTABLE);
-    nm.notify(id, new Notification.Builder(c, channel).setSmallIcon(android.R.drawable.stat_notify_more)
-      .setContentTitle(title).setContentText(text).setContentIntent(open).setAutoCancel(true).build());
+    ch.setSound(android.net.Uri.parse("android.resource://"+c.getPackageName()+"/"+c.getResources().getIdentifier("beep"+sec,"raw",c.getPackageName())),new android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_NOTIFICATION).build());
+    long[] v=new long[sec*2];for(int j=1;j<v.length;j++)v[j]=j%2==1?700:300;ch.setVibrationPattern(v);nm.createNotificationChannel(ch);
+    PendingIntent open=PendingIntent.getActivity(c,0,new Intent(c,MainActivity.class),PendingIntent.FLAG_IMMUTABLE);
+    nm.notify(id,new Notification.Builder(c,channel).setSmallIcon(android.R.drawable.stat_notify_more).setContentTitle(title).setContentText(text).setContentIntent(open).setAutoCancel(true).build());
   }
-  static long[] pattern(int sec) {
-    long[] v = new long[sec * 2];
-    for (int i = 1; i < v.length; i++) v[i] = i % 2 == 1 ? 700 : 300;
-    return v;
+  @Override public void onReceive(Context c,Intent i){}
+  static int purchases(JSONArray a){
+    if(a!=null)for(String type:new String[]{"omni_purchase","purchase","offsite_conversion.fb_pixel_purchase"})for(int j=0;j<a.length();j++){JSONObject x=a.optJSONObject(j);if(x!=null&&type.equals(x.optString("action_type")))return (int)x.optDouble("value",0);}
+    return 0;
   }
-  @Override public void onReceive(Context c, Intent i) {
-    SharedPreferences p = c.getSharedPreferences("w", 0);
-    String token = p.getString("tk", "");
-    if (token.isEmpty()) return;
-    schedule(c, p.getInt("min", 5) * 60000L);
-    PendingResult done = goAsync();
-    new Thread(() -> {
-      try {
-        JSONArray accounts = new JSONArray(p.getString("acc", "[]"));
-        for (int k = 0; k < accounts.length(); k++) {
-          String id = accounts.getJSONObject(k).getString("id");
-          HttpURLConnection h = (HttpURLConnection) new URL("https://graph.facebook.com/v27.0/" + id
-            + "/insights?date_preset=today&fields=actions&access_token=" + URLEncoder.encode(token, "UTF-8")).openConnection();
-          h.setConnectTimeout(4000);
-          h.setReadTimeout(4000);
-          if (h.getResponseCode() != 200) continue;
-          String body = new Scanner(h.getInputStream(), "UTF-8").useDelimiter("\\A").next();
-          JSONArray data = new JSONObject(body).getJSONArray("data");
-          if (data.length() == 0) continue;
-          JSONObject row = data.getJSONObject(0);
-          JSONArray acts = row.optJSONArray("actions");
-          int n = 0;
-          for (int a = 0; acts != null && a < acts.length(); a++)
-            if (acts.getJSONObject(a).getString("action_type").equals("omni_purchase")) n = acts.getJSONObject(a).getInt("value");
-          String day = row.getString("date_start"), last = p.getString("d" + id, null);
-          int old = day.equals(last) ? p.getInt("n" + id, 0) : 0;
-          if (last != null && n > old)
-            show(c, k + 1, "Có " + (n - old) + " sale mới", accounts.getJSONObject(k).getString("name") + ": hôm nay " + n + " purchase", p.getInt("sec", 5));
-          p.edit().putString("d" + id, day).putInt("n" + id, n).apply();
-        }
-      } catch (Exception e) {
-      } finally { done.finish(); }
-    }).start();
+  static void check(Context c){
+    SharedPreferences p=c.getSharedPreferences("w",0);String token=p.getString("tk","");if(token.isEmpty())return;
+    JSONArray accounts;try{accounts=new JSONArray(p.getString("acc","[]"));}catch(Exception e){return;}
+    for(int k=0;k<accounts.length();k++){
+      if(Thread.currentThread().isInterrupted()||!token.equals(p.getString("tk","")))return;
+      HttpURLConnection h=null;
+      try{
+        JSONObject account=accounts.getJSONObject(k);String id=account.getString("id");
+        h=(HttpURLConnection)new URL("https://graph.facebook.com/v27.0/"+id+"/insights?date_preset=today&fields=actions,date_start&access_token="+URLEncoder.encode(token,"UTF-8")).openConnection();
+        h.setConnectTimeout(10000);h.setReadTimeout(10000);if(h.getResponseCode()!=200)continue;
+        String body;try(Scanner sc=new Scanner(h.getInputStream(),"UTF-8")){body=sc.useDelimiter("\\A").next();}
+        JSONArray data=new JSONObject(body).getJSONArray("data");if(data.length()==0)continue;
+        JSONObject row=data.getJSONObject(0);int n=purchases(row.optJSONArray("actions"));String day=row.getString("date_start"),last=p.getString("d"+id,null);
+        int old=day.equals(last)?p.getInt("n"+id,0):0;
+        if(!token.equals(p.getString("tk",""))||Thread.currentThread().isInterrupted())return;
+        if(last!=null&&n>old)show(c,1000+(id.hashCode()&0x3fffffff),"Có "+(n-old)+" purchase mới",account.optString("name",id)+": hôm nay "+n+" purchase",p.getInt("sec",5));
+        p.edit().putString("d"+id,day).putInt("n"+id,Math.max(old,n)).apply();
+      }catch(Exception e){android.util.Log.w("AdsTracker","Purchase check failed");}finally{if(h!=null)h.disconnect();}
+    }
   }
 }

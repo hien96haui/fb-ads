@@ -58,7 +58,8 @@ async function get(path,p){
 }
 function row(r){
   const act=(a,t)=>+((r[a]||[]).find(x=>x.action_type===t)||{}).value||0;
-  const o={...r,atc:act('actions','omni_add_to_cart'),co:act('actions','omni_initiated_checkout'),pur:act('actions','omni_purchase'),val:act('action_values','omni_purchase')};
+  const purchase=a=>{const list=r[a]||[];for(const k of ['omni_purchase','purchase','offsite_conversion.fb_pixel_purchase']){const x=list.find(v=>v.action_type===k);if(x)return +x.value||0}return 0};
+  const o={...r,atc:act('actions','omni_add_to_cart'),co:act('actions','omni_initiated_checkout'),pur:purchase('actions'),val:purchase('action_values')};
   o.cpa=o.pur?r.spend/o.pur:0;o.roas=+r.spend?o.val/r.spend:0;return o;
 }
 async function save(){
@@ -146,9 +147,9 @@ function setBg(){
   A.bg(on?localStorage.tk:'',on?JSON.stringify([...$('acc').options].filter(o=>o.value).map(o=>({id:o.value,name:o.text}))):'[]',+localStorage.bm||5,+localStorage.bs||5);
 }
 function table(el,rows,link,key='spend',dir=-1){
-  tabs[el]={rows,link,key,dir};
+  tabs[el]={rows,link,key,dir,page:tabs[el]?.page||0};
   rows.sort((a,b)=>(key==='name'?a.name.localeCompare(b.name,'vi',{numeric:true}):(+a[key]||0)-(+b[key]||0))*dir);
-  const all=localStorage.f==='all'?rows:rows.filter(r=>r.active),size=+localStorage.n||10,pages=Math.max(1,Math.ceil(all.length/size)),page=Math.min(tabs[el].page||0,pages-1),view=all.slice(page*size,(page+1)*size);
+  const all=localStorage.f==='all'?rows:rows.filter(r=>r.active),size=+localStorage.n||10,pages=Math.max(1,Math.ceil(all.length/size)),page=Math.max(0,Math.min(tabs[el].page||0,pages-1)),view=all.slice(page*size,(page+1)*size);
   tabs[el].view=view;tabs[el].page=page;
   const nav=pages>1?'<div style="display:flex;gap:8px;align-items:center;text-align:center"><button '+(page?'':'disabled style="opacity:.35" ')+'onclick="turn(\''+el+'\',-1)">‹ Trước</button><div style="width:100%">Trang '+(page+1)+'/'+pages+'</div><button '+(page<pages-1?'':'disabled style="opacity:.35" ')+'onclick="turn(\''+el+'\',1)">Sau ›</button></div>':'';
   const cols=['spend','pur','cpa','roas','clicks','ctr','cpm','cpc','atc','co','impressions','val'].map(k=>M.find(m=>m[0]===k));
@@ -211,7 +212,7 @@ async function act(type){
   alert('Thành công '+ok+'/'+list.length+(errors.length?'\nLỗi:\n'+errors.join('\n'):''));
   load();
 }
-function sortBy(el,k){const t=tabs[el];table(el,t.rows,t.link,k,t.key===k?-t.dir:-1)}
+function sortBy(el,k){const t=tabs[el];if(!t)return;t.page=0;table(el,t.rows,t.link,k,t.key===k?-t.dir:-1)}
 async function detail(id){
   if(!lvl){sels[0].clear();sels[0].set(id,tabs.tb.rows.find(r=>r.id===id));sels[1].clear();sels[2].clear();return level(1)}
   const r=tabs.tb.rows.find(r=>r.id===id),x=r.x,g=x.targeting||{},pid=(x.promoted_object||{}).page_id;
@@ -264,7 +265,7 @@ async function check(){
     const c=rules().some(r=>r.s==='camp')?(await get(id+'/insights',{...q,level:'campaign',fields:q.fields+',campaign_id,campaign_name'})).map(row):[];
     const day=new Date().toDateString();
     let st=JSON.parse(localStorage['st:'+id]||'{}');if(st.day!==day)st={day,done:{}};
-    if(localStorage.np&&st.pur!==undefined&&t.pur>st.pur)ring('Có thêm '+(t.pur-st.pur)+' purchase, hôm nay: '+t.pur);
+    if(localStorage.np&&!(window.A&&localStorage.bg)&&st.pur!==undefined&&t.pur>st.pur)ring('Có thêm '+(t.pur-st.pur)+' purchase, hôm nay: '+t.pur);
     st.pur=t.pur;
     rules().forEach(r=>(r.s==='acc'?[t]:c).forEach(d=>{
       const k=r.id+':'+(d.campaign_id||'acc'),n=+d[r.m]||0;
