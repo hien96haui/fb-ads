@@ -3,9 +3,13 @@ import android.app.Activity;
 import android.os.Bundle;
 import android.webkit.*;
 public class MainActivity extends Activity {
+  private WebView w;
+  @Override public void onBackPressed() {
+    w.evaluateJavascript("back()", r -> { if (!"true".equals(r)) finish(); });
+  }
   @Override protected void onCreate(Bundle b) {
     super.onCreate(b);
-    WebView w = new WebView(this);
+    w = new WebView(this);
     w.getSettings().setJavaScriptEnabled(true);
     w.getSettings().setDomStorageEnabled(true);
     w.setWebChromeClient(new WebChromeClient());
