@@ -12,7 +12,7 @@ svg{width:100%;background:#fff;margin-bottom:8px}
 <select id="acc" onchange="load()"></select>
 <select id="range" onchange="load()">
 <option value="today">Hôm nay</option><option value="yesterday">Hôm qua</option><option value="this_week_mon_today">Tuần này</option><option value="last_week_mon_sun">Tuần trước</option><option value="last_7d" selected>7 ngày qua</option><option value="last_30d">30 ngày qua</option><option value="this_month">Tháng này</option><option value="last_month">Tháng trước</option><option value="maximum">Tất cả</option></select>
-<button onclick="load()">Làm mới</button><p id="msg"></p><div id="sum" class="g"></div>
+<button onclick="fresh=true;load()">Làm mới</button><p id="msg"></p><div id="sum" class="g"></div>
 <p><select id="met" onchange="chart()"></select></p><div id="ch"></div>
 <h3>Chiến dịch</h3><div class="w"><table id="tb"></table></div>
 <script>
@@ -22,9 +22,13 @@ let days=[],run=0,cur='';
 M.forEach(m=>$('met').add(new Option(m[1],m[0])));
 const F=n=>(+n||0).toLocaleString('vi-VN',{maximumFractionDigits:2});
 const esc=s=>String(s).replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');
+let fresh=false;
 async function get(path,p){
+  const key='c:'+path+JSON.stringify(p);
+  try{const h=JSON.parse(localStorage[key]);if(!fresh&&Date.now()-h.t<9e5)return h.d}catch(e){}
   let u=API+path+'?'+new URLSearchParams({limit:500,...p,access_token:localStorage.tk}),out=[];
-  while(u){const j=await(await fetch(u)).json();if(j.error)throw Error(j.error.message);out.push(...j.data);u=j.paging&&j.paging.next}
+  while(u){const j=await(await fetch(u)).json();if(j.error)throw Error([4,17,32,613,80000,80004].includes(j.error.code)?'Facebook đang giới hạn số lần gọi. Hãy đợi khoảng 1 giờ rồi thử lại.':j.error.message);out.push(...j.data);u=j.paging&&j.paging.next}
+  try{localStorage[key]=JSON.stringify({t:Date.now(),d:out})}catch(e){}
   return out;
 }
 function row(r){
@@ -46,12 +50,12 @@ async function load(){
   $('msg').textContent='Đang tải…';$('sum').innerHTML=$('ch').innerHTML=$('tb').innerHTML='';
   const q={date_preset:range,fields:'spend,impressions,clicks,ctr,cpm,cpc,actions,action_values'};
   try{
-    const [t,d,c,cp,as]=await Promise.all([
-      get(id+'/insights',q),
-      get(id+'/insights',{...q,time_increment:range==='maximum'?'monthly':1}),
-      get(id+'/insights',{...q,level:'campaign',fields:q.fields+',campaign_id,campaign_name'}),
-      get(id+'/campaigns',{fields:'daily_budget,lifetime_budget,effective_status'}),
-      get(id+'/adsets',{fields:'campaign_id,daily_budget,effective_status'})]);
+    const t=await get(id+'/insights',q);
+    const d=await get(id+'/insights',{...q,time_increment:range==='maximum'?'monthly':1});
+    const c=await get(id+'/insights',{...q,level:'campaign',fields:q.fields+',campaign_id,campaign_name'});
+    const cp=await get(id+'/campaigns',{fields:'daily_budget,lifetime_budget,effective_status'});
+    const as=await get(id+'/adsets',{fields:'campaign_id,daily_budget,effective_status',effective_status:'["ACTIVE"]'});
+    fresh=false;
     if(n!==run)return;
     const off=['CLP','COP','CRC','HUF','ISK','IDR','JPY','KRW','PYG','TWD','VND'].includes(cur)?1:100;
     const budget={};let total=0;
@@ -68,7 +72,7 @@ async function load(){
     const cols=M.filter(m=>m[0]!=='impressions');
     $('tb').innerHTML='<tr><th>Tên<th>Ngân sách'+cols.map(m=>'<th>'+m[1]).join('')+'</tr>'+c.map(row).sort((a,b)=>b.spend-a.spend).map(r=>'<tr><td>'+esc(r.campaign_name)+'<td>'+(budget[r.campaign_id]||'-')+cols.map(m=>'<td>'+F(r[m[0]])).join('')+'</tr>').join('');
     $('msg').textContent='Đơn vị tiền: '+cur+(t.length?'':'. Không có dữ liệu trong khoảng này.');
-  }catch(e){if(n===run)$('msg').textContent='Lỗi: '+e.message}
+  }catch(e){fresh=false;if(n===run)$('msg').textContent='Lỗi: '+e.message}
 }
 function chart(){
   const k=$('met').value,v=days.map(r=>+r[k]||0),max=Math.max(...v,0)||1,w=360/(v.length||1);
