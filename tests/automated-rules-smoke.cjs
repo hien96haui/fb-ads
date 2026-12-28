@@ -24,13 +24,13 @@ await page.route('https://graph.facebook.com/**',async route=>{
  await route.fulfill({json:response,headers:{'access-control-allow-origin':'*'}});
 });
 await page.goto('file://'+path.resolve(__dirname,'../app/src/main/assets/index.html'));
-await page.evaluate(()=>{localStorage.tk='mock';document.querySelector('#acc').replaceChildren(new Option('Test EUR','act_111'),new Option('Other EUR','act_222'));MetaRules.syncAccounts();MetaRules.open();});
+await page.evaluate(()=>{localStorage.tk='mock';document.querySelector('#acc').replaceChildren(new Option('Test EUR','act_111'),new Option('Other EUR','act_222'));document.querySelector('#acc').options[0].dataset.c='EUR';document.querySelector('#acc').options[1].dataset.c='EUR';MetaRules.syncAccounts();MetaRules.open();});
 await page.getByText('Rule test',{exact:true}).waitFor();
 await page.getByRole('button',{name:'Sửa',exact:true}).click();await page.locator('#arName').fill('Updated');
 await page.locator('#arSave').click();await page.getByText('Updated',{exact:true}).waitFor();assert.deepEqual(writes[0].kv,{name:'Updated'});
 await page.getByRole('button',{name:'Tắt rule',exact:true}).click();await page.getByRole('button',{name:'Bật rule',exact:true}).waitFor();assert.equal(writes[1].kv.status,'DISABLED');
 await page.getByRole('button',{name:'Lịch sử',exact:true}).click();await page.locator('#arHistoryList details').first().waitFor();await page.locator('#arHistoryMore').click();await page.waitForFunction(()=>document.querySelectorAll('#arHistoryList details').length===2);await page.locator('#arHistoryClose').click();
-await page.locator('#arNew').click();await page.locator('#arName').fill('New disabled');await page.locator('#arSave').click();await page.getByText('New disabled',{exact:true}).waitFor();assert.equal(writes[2].kv.status,'DISABLED');assert.equal(writes[2].kv.evaluation_spec.filters[0].value,'ADSET');
+await page.locator('#arNew').click();await page.locator('#arName').fill('New disabled');await page.locator('#arAddFilter').click();await page.locator('#arFilters input').fill('1');await page.locator('#arSave').click();await page.getByText('New disabled',{exact:true}).waitFor();assert.equal(writes[2].kv.status,'DISABLED');assert.equal(writes[2].kv.evaluation_spec.filters[0].value,'ADSET');
 await page.getByRole('button',{name:'Xóa',exact:true}).last().click();await page.getByText('New disabled',{exact:true}).waitFor({state:'detached'});assert.equal(writes[3].method,'DELETE');
 await page.locator('#arAccount').selectOption('act_222');await page.getByText('Đã tải 0 rule.',{exact:true}).waitFor();assert.deepEqual(errors,[]);console.log('PASS: list + pagination, edit only changed fields, toggle, history pagination, create disabled, delete, switch account.'); 
 }finally{await browser.close();}

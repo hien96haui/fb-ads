@@ -25,7 +25,7 @@ nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:var(--card);b
 #arPanel button:disabled{opacity:.45}#arPanel .ar-row{display:flex;gap:6px;align-items:center}#arPanel .ar-row>*{flex:1;min-width:0}
 #arPanel .ar-sub{font-size:12px;color:var(--mut);overflow-wrap:anywhere}#arPanel .ar-item{border:1px solid var(--line);border-radius:10px;padding:12px;margin:8px 0;overflow-wrap:anywhere}
 #arPanel .ar-quiet{background:#e7efed;color:var(--ink)}#arPanel .ar-danger{background:#a12a2a}#arPanel pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px}
-#arPanel .ar-filter{border:1px solid var(--line);border-radius:8px;padding:8px;margin:6px 0}#arPanel .ar-status{font-weight:700}
+#arPanel .ar-filter select,#arPanel .ar-filter input{margin-bottom:6px}#arPanel .ar-filter{border:1px solid var(--line);border-radius:8px;padding:8px;margin:6px 0}#arPanel .ar-status{font-weight:700}
 </style>
 <header><select id="acc" onchange="load()"><option value="">Chưa có tài khoản</option></select>
 <div class="chips" id="chips"></div>
@@ -52,19 +52,24 @@ nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:var(--card);b
 <div id="arMessage" role="status" aria-live="polite"></div>
 <div id="arBrowse"><input id="arSearch" placeholder="Tìm tên / ID rule"><select id="arStatusFilter"><option value="">Mọi trạng thái</option><option value="ENABLED">Đang bật</option><option value="DISABLED">Đã tắt</option><option value="HAS_ISSUES">Có lỗi</option></select><div id="arList"></div></div>
 <div id="arEditor" hidden>
-<h3 id="arEditTitle"></h3>
-<p id="arEditAccount" class="ar-sub"></p>
+<h3 id="arEditTitle"></h3><p id="arEditAccount" class="ar-sub"></p>
 <label for="arName">Tên rule</label><input id="arName" maxlength="255">
-<label for="arEvalType">Loại đánh giá</label><select id="arEvalType"><option>SCHEDULE</option><option>TRIGGER</option></select>
-<label>Điều kiện / phạm vi áp dụng (AND)</label><p class="ar-sub">Tên field và toán tử theo Meta Rules API. Giá trị tiền dùng đơn vị nhỏ nhất của tiền tài khoản (ví dụ EUR: 50 = 0,50 €). Chọn mã hiện có trên rule hoặc nhập field tùy chỉnh.</p>
-<div id="arFilters"></div><button id="arAddFilter" class="ar-quiet">+ Thêm điều kiện</button>
-<details><summary>Cấu hình đánh giá nâng cao (JSON)</summary><p class="ar-sub">Ví dụ trigger. Không nhập lại filters hoặc evaluation_type tại đây.</p><textarea id="arEvalExtra" rows="4" spellcheck="false"></textarea></details>
+<label for="arScope">Áp dụng cho</label><select id="arScope"><option value="CAMPAIGN">Tất cả chiến dịch</option><option value="ADSET">Tất cả nhóm quảng cáo</option><option value="AD">Tất cả quảng cáo</option><option value="">Theo phạm vi gốc</option></select>
+<p id="arScopeNote" class="ar-sub" hidden></p>
 <label for="arAction">Hành động</label><select id="arAction"></select>
-<label for="arExecExtra">Tham số hành động (JSON)</label><p class="ar-sub">Giữ nguyên tham số của rule cũ. Với hành động tăng/giảm ngân sách, cần điền execution_options phù hợp Meta.</p><textarea id="arExecExtra" rows="5" spellcheck="false"></textarea>
-<label for="arSchedule">Lịch kiểm tra</label><select id="arSchedule"><option value="">Không có lịch (trigger)</option><option value="SEMI_HOURLY">Mỗi 30 phút</option><option value="HOURLY">Mỗi giờ</option><option value="DAILY">Hàng ngày</option><option value="CUSTOM">Lịch tùy chỉnh</option></select>
-<details id="arScheduleDetails"><summary>Lịch nâng cao (JSON)</summary><p class="ar-sub">CUSTOM cần schedule gồm start_minute, end_minute, days theo Meta.</p><textarea id="arScheduleExtra" rows="5" spellcheck="false"></textarea></details>
+<div id="arBidBox" hidden class="ar-item">
+<div class="ar-row"><div><label for="arAmount">Mức thay đổi</label><input type="number" id="arAmount" min="0" step="any" inputmode="decimal" placeholder="2.00"></div><div><label for="arUnit">Đơn vị</label><select id="arUnit"><option value="money">Tiền tài khoản</option><option value="percent">%</option></select></div></div>
+<div class="ar-row"><div><label id="arLimitLabel" for="arLimit">Bid tối đa</label><input type="number" id="arLimit" min="0" step="any" inputmode="decimal" placeholder="21.00"></div><div><label for="arFrequency">Tần suất</label><select id="arFrequency"><option value="">Không giới hạn riêng</option><option value="30">30 phút/lần</option><option value="60">1 giờ/lần</option><option value="120">2 giờ/lần</option><option value="360">6 giờ/lần</option><option value="720">12 giờ/lần</option><option value="1440">1 ngày/lần</option><option value="10080">1 tuần/lần</option></select></div></div>
+<p class="ar-sub" id="arBidHelp"></p>
+</div>
+<label>Điều kiện</label><div id="arFilters"></div><button id="arAddFilter" class="ar-quiet">+ Thêm điều kiện</button>
+<label for="arTime">Khoảng thời gian</label><select id="arTime"><option value="TODAY">Hôm nay</option><option value="YESTERDAY">Hôm qua</option><option value="LAST_2_DAYS">2 ngày qua</option><option value="LAST_3_DAYS">3 ngày qua</option><option value="LAST_7_DAYS">7 ngày qua</option><option value="LAST_14_DAYS">14 ngày qua</option><option value="LAST_30_DAYS">30 ngày qua</option><option value="THIS_MONTH">Tháng này</option><option value="LIFETIME">Tối đa</option><option value="">Theo rule gốc</option></select>
+<label for="arSchedule">Lịch chạy</label><select id="arSchedule"><option value="SEMI_HOURLY">Liên tục</option><option value="HOURLY">Mỗi giờ</option><option value="DAILY">Hàng ngày</option><option value="CUSTOM">Tùy chỉnh</option><option value="">Theo rule gốc (trigger)</option></select>
+<div id="arCustom" hidden><div id="arWindows"></div><button id="arAddWindow" class="ar-quiet">+ Thêm khung giờ</button><p class="ar-sub">Theo múi giờ tài khoản quảng cáo.</p></div>
+<p id="arPreserve" class="ar-sub" hidden></p>
 <div id="arEditorMessage" role="status" aria-live="polite"></div>
 <div class="ar-row"><button id="arSave">Lưu rule</button><button id="arCancel" class="ar-quiet">Hủy</button></div>
+<button id="arDeleteEdit" class="ar-danger" hidden>Xóa rule</button>
 </div>
 <div id="arHistory" hidden><h3 id="arHistoryTitle"></h3><div class="ar-row"><button id="arHistoryClose" class="ar-quiet">Quay lại</button><button id="arHistoryReload" class="ar-quiet">Tải lại</button></div><label><input type="checkbox" id="arChangesOnly"> Chỉ lần có thay đổi</label><div id="arHistoryList"></div><button id="arHistoryMore" hidden>Tải thêm lịch sử</button></div>
 </div></section></main>

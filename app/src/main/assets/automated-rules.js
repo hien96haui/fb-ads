@@ -99,47 +99,128 @@ const MetaRules = (() => {
     for(const r of visible){
       const card=node('div',undefined,'ar-item'),head=node('div',undefined,'ar-row'),title=node('b',r.name||'(Chưa đặt tên)'),status=node('span',statusText[r.status]||r.status,'ar-status');
       status.style.color=r.status==='ENABLED'?'#15803d':r.status==='HAS_ISSUES'?'#a12a2a':'var(--mut)';head.append(title,status);card.append(head,node('div','ID: '+r.id,'ar-sub'));
-      const action=r.execution_spec?.execution_type;card.append(node('p',(actions[action]||action||'Chưa rõ hành động')+' • '+(r.schedule_spec?.schedule_type||r.evaluation_spec?.evaluation_type||'—')));
-      for(const f of r.evaluation_spec?.filters||[])card.append(node('div',f.field+' '+f.operator+' '+format(f.value),'ar-sub'));
+      const action=r.execution_spec?.execution_type,choice=changeAction(r.execution_spec||{});card.append(node('p',(simpleActions[choice]||actions[action]||action||'Chưa rõ hành động')+' • '+(r.schedule_spec?.schedule_type||r.evaluation_spec?.evaluation_type||'—')));
+      for(const f of r.evaluation_spec?.filters||[])card.append(node('div',(metricLabels[f.field]||f.field)+' '+(opLabels[f.operator]||f.operator)+' '+(moneyFields.has(f.field)&&currency()&&Number.isFinite(Number(f.value))?major(f.value,currency())+' '+currency():format(f.value)),'ar-sub'));
       const row=node('div',undefined,'ar-row');row.append(button('Sửa',()=>edit(r.id)),button('Lịch sử',()=>history(r.id),'ar-quiet'));card.append(row);
       const row2=node('div',undefined,'ar-row');row2.append(button(r.status==='ENABLED'?'Tắt rule':'Bật rule',()=>mutate(r.id,r.status==='ENABLED'?'DISABLED':'ENABLED'),'ar-quiet'),button('Xóa',()=>mutate(r.id,'DELETE'),'ar-danger'));card.append(row2);list.append(card);
     }
   }
-  function addOption(select,value,label){if(![...select.options].some(o=>o.value===value))select.add(new Option(label||value,value));}
+  const simpleActions={NOTIFICATION:'Chỉ thông báo',PAUSE:'Tắt quảng cáo',UNPAUSE:'Bật quảng cáo',BID_UP:'Tăng bid',BID_DOWN:'Giảm bid',BUDGET_UP:'Tăng ngân sách nhóm',BUDGET_DOWN:'Giảm ngân sách nhóm',CAMPAIGN_UP:'Tăng ngân sách chiến dịch',CAMPAIGN_DOWN:'Giảm ngân sách chiến dịch'};
+  const metricLabels={spent:'Chi tiêu',today_spent:'Chi tiêu hôm nay',impressions:'Lượt hiển thị',frequency:'Tần suất',link_click:'Link Click',link_ctr:'CTR Link (%)',cost_per_link_click:'CPC Link',result:'Kết quả',results:'Kết quả',cost_per:'Chi phí/kết quả',website_purchase_roas:'ROAS mua hàng website',mobile_app_purchase_roas:'ROAS mua hàng app',cpm:'CPM',clicks:'Tất cả lượt nhấp',cpc:'CPC (tất cả)',ctr:'CTR (tất cả)',reach:'Tiếp cận'};
+  const opLabels={GREATER_THAN:'Lớn hơn',LESS_THAN:'Nhỏ hơn',EQUAL:'Bằng',NOT_EQUAL:'Khác',IN_RANGE:'Trong khoảng',NOT_IN_RANGE:'Ngoài khoảng',IN:'Trong danh sách',NOT_IN:'Không trong danh sách',CONTAIN:'Có chứa',NOT_CONTAIN:'Không chứa',ANY:'Bất kỳ',ALL:'Tất cả',NONE:'Không có'};
+  const moneyFields=new Set(['spent','today_spent','yesterday_spent','lifetime_spent','cost_per','cost_per_link_click','cpc','cpa','cpm','cpp','cost_per_unique_click','cost_per_post_engagement','cost_per_mobile_app_install']);
+  const types={BID:'CHANGE_BID',BUDGET:'CHANGE_BUDGET',CAMPAIGN:'CHANGE_CAMPAIGN_BUDGET'};
+  const actionKind=a=>a.replace(/_(UP|DOWN)$/,'');
+  const changing=a=>Object.prototype.hasOwnProperty.call(types,actionKind(a));
+  const currency=()=>[...el('acc').options].find(o=>o.value===accountId())?.dataset.c||'';
+  function currencyOffset(c){return ['CLP','COP','CRC','HUF','ISK','IDR','JPY','KRW','PYG','TWD','VND'].includes(c)?1:100;}
+  function minor(value,c){if(!c)throw Error('Chưa xác định tiền tệ tài khoản. Hãy tải lại tài khoản.');const n=Number(value),scaled=n*currencyOffset(c);if(!String(value).trim()||!Number.isFinite(n)||n<0||!Number.isSafeInteger(Math.round(scaled))||Math.abs(scaled-Math.round(scaled))>1e-6)throw Error('Nhập số tiền hợp lệ theo đơn vị '+c+'.');return Math.round(scaled);}
+  const major=(v,c)=>Number(v)/currencyOffset(c);
+  function opt(options,k){return (options||[]).find(x=>x.field===k);}
+  function optionValue(options,k){const v=opt(options,k)?.value; if(typeof v==='string'&&v.trim().startsWith('{')){try{return JSON.parse(v);}catch{}}return v;}
+  function changeAction(spec){
+    const key=Object.keys(types).find(k=>types[k]===spec.execution_type);
+    if(!key)return spec.execution_type;
+    const change=optionValue(spec.execution_options,'change_spec');
+    if(!object(change)||!Number.isFinite(Number(change.amount))||Number(change.amount)===0||change.target_field)return 'KEEP';
+    return key+(Number(change.amount)<0?'_DOWN':'_UP');
+  }
+  function buildChange(base,a,amount,unit,limit,frequency,c){
+    const kind=actionKind(a),down=a.endsWith('_DOWN');
+    if(!types[kind])throw Error('Hành động không hợp lệ.');
+    if(!String(amount).trim()||!Number.isFinite(Number(amount))||Number(amount)<=0)throw Error('Mức tăng/giảm phải lớn hơn 0.');
+    const value=unit==='percent'?Number(amount):minor(amount,c);
+    if(value<=0||unit==='percent'&&down&&value>=100)throw Error('Mức giảm phần trăm phải nhỏ hơn 100%.');
+    const cap=minor(limit,c);if(cap<=0)throw Error('Nhập giới hạn '+(down?'tối thiểu':'tối đa')+' lớn hơn 0.');
+    const prev=optionValue(base.execution_options,'change_spec');
+    const oldUnit=object(prev)?prev.unit:null;
+    const moneyUnit=oldUnit&&String(oldUnit).toUpperCase()!=='PERCENTAGE'?oldUnit:'ACCOUNT_CURRENCY';
+    const change={...(object(prev)?prev:{}),amount:down?-value:value,unit:unit==='percent'?'PERCENTAGE':moneyUnit,limit:cap};
+    delete change.target_field;
+    const options=(base.execution_options||[]).filter(x=>!['change_spec','action_frequency'].includes(x.field));
+    options.push({field:'change_spec',operator:'EQUAL',value:change});
+    if(frequency!==''){const f=Number(frequency);if(!Number.isInteger(f)||f<=0)throw Error('Tần suất không hợp lệ.');options.push({field:'action_frequency',operator:'EQUAL',value:f});}
+    return {...base,execution_type:types[kind],execution_options:options};
+  }
+  function bidVisibility(){
+    const a=el('arAction').value,kind=actionKind(a),down=a.endsWith('_DOWN'),c=currency();
+    el('arBidBox').hidden=!changing(a);
+    el('arLimitLabel').textContent=(kind==='BID'?'Bid ':'Ngân sách ')+(down?'tối thiểu':'tối đa')+(c?' ('+c+')':'');
+    el('arUnit').options[0].textContent=c||'Tiền tài khoản';
+    el('arBidHelp').textContent=kind==='BID'?'Chỉ áp dụng cho nhóm quảng cáo sử dụng bid thủ công.':'Giới hạn theo ngân sách của mỗi đối tượng.';
+  }
+  function actionChanged(){const a=el('arAction').value;if(changing(a))el('arScope').value=actionKind(a)==='CAMPAIGN'?'CAMPAIGN':'ADSET';bidVisibility();}
+  function addOption(select,value,label){if(![...select.options].some(o=>o.value===String(value)))select.add(new Option(label||value,value));}
   function pick(select,value){addOption(select,value);select.value=value;}
-  function addFilter(f={field:'spent',operator:'GREATER_THAN',value:0}){
-    const row=node('div',undefined,'ar-filter');
-    const field=node('input');field.placeholder='Tên field API';field.setAttribute('list','arFieldOptions');field.value=f.field??'';
-    const op=node('select');operators.forEach(o=>op.add(new Option(o,o)));pick(op,f.operator||'EQUAL');
-    const value=node('textarea');value.rows=2;value.placeholder='Giá trị JSON hoặc chuỗi';value.value=typeof f.value==='string'?JSON.stringify(f.value):JSON.stringify(f.value??null);
-    const quick=node('select');quick.hidden=true;
-    const choices=()=>{const vals=field.value==='entity_type'?['CAMPAIGN','ADSET','AD']:field.value==='time_preset'?['TODAY','YESTERDAY','LAST_3_DAYS','LAST_7_DAYS','LAST_14_DAYS','LAST_30_DAYS','THIS_MONTH','LIFETIME']:[];quick.replaceChildren(new Option('Chọn giá trị…',''));vals.forEach(v=>quick.add(new Option(v,v)));quick.hidden=!vals.length;try{quick.value=JSON.parse(value.value);}catch{}};
-    quick.onchange=()=>{if(quick.value)value.value=JSON.stringify(quick.value);};field.oninput=choices;choices();
-    row.append(node('label','Field'),field,node('label','Toán tử'),op,node('label','Giá trị (JSON; chuỗi trong dấu nháy)'),quick,value,button('Bỏ điều kiện',()=>row.remove(),'ar-quiet'));
-    row._parts={field,op,value,original:copy(f)};el('arFilters').append(row);
+  function addFilter(f={field:'spent',operator:'GREATER_THAN',value:null}){
+    const row=node('div',undefined,'ar-filter'),field=node('select'),op=node('select'),value=node('input'),note=node('div',undefined,'ar-sub');
+    Object.entries(metricLabels).forEach(([v,l])=>field.add(new Option(l,v)));pick(field,f.field||'spent');
+    Object.entries(opLabels).forEach(([v,l])=>op.add(new Option(l,v)));pick(op,f.operator||'GREATER_THAN');
+    const display=()=>{const k=field.value,v=f.value;if(v==null)return '';if(moneyFields.has(k)&&currency()&&typeof v!=='object'&&Number.isFinite(Number(v)))return String(major(v,currency()));return Array.isArray(v)?v.join(', '):object(v)?JSON.stringify(v):String(v);};
+    const hint=()=>{const money=moneyFields.has(field.value),range=['IN_RANGE','NOT_IN_RANGE','IN','NOT_IN'].includes(op.value);value.type=range||!Object.prototype.hasOwnProperty.call(metricLabels,field.value)||object(f.value)||Array.isArray(f.value)?'text':'number';value.step='any';value.inputMode=range?'text':'decimal';value.placeholder=money?'Số tiền ('+(currency()||'tiền tài khoản')+')':'Giá trị';note.textContent=money?'Đơn vị: '+(currency()||'tiền tài khoản'):range?'Các giá trị cách nhau bằng dấu phẩy.':'';};
+    hint();value.value=display();const initial={field:field.value,op:op.value,value:value.value};
+    field.onchange=()=>{value.value='';hint();};op.onchange=hint;
+    row.append(field);const line=node('div',undefined,'ar-row');line.append(op,value);row.append(line,note,button('Bỏ điều kiện',()=>row.remove(),'ar-quiet'));row._parts={field,op,value,original:copy(f),initial};el('arFilters').append(row);
   }
-  function parseObject(text,label){
-    let v;try{v=JSON.parse(text||'{}');}catch{throw Error(label+': JSON không hợp lệ.');}
-    if(!object(v))throw Error(label+': cần JSON object.');return v;
+  function readFilter(r){
+    const {field,op,value,original,initial}=r._parts;
+    if(original.value!==null&&field.value===initial.field&&op.value===initial.op&&value.value===initial.value)return copy(original);
+    const k=field.value,v=value.value.trim();if(!v)throw Error('Nhập giá trị điều kiện '+(metricLabels[k]||k)+'.');
+    const toNumber=s=>{const n=Number(s);if(!s.trim()||!Number.isFinite(n))throw Error('Giá trị điều kiện phải là số.');return moneyFields.has(k)?minor(s,currency()):n;};
+    const known=Object.prototype.hasOwnProperty.call(metricLabels,k);
+    let val;
+    if(['IN_RANGE','NOT_IN_RANGE','IN','NOT_IN'].includes(op.value))val=v.split(',').map(s=>known?toNumber(s.trim()):s.trim());
+    else val=known?toNumber(v):v;
+    return {...original,field:k,operator:op.value,value:val};
   }
-  function parseValue(text){const s=text.trim();if(!s)throw Error('Giá trị điều kiện không được để trống.');try{return JSON.parse(s);}catch{throw Error('Giá trị điều kiện phải là JSON hợp lệ. Chuỗi cần dấu nháy kép.');}}
   function strip(obj,keys){const out=copy(obj||{});keys.forEach(k=>delete out[k]);return out;}
-  function readDraft(validate=true){
-    const name=el('arName').value.trim();if(validate&&!name)throw Error('Nhập tên rule.');
-    const evaluation_type=el('arEvalType').value;
-    const filters=[...el('arFilters').children].map(r=>{const {field,op,value,original}=r._parts;const key=field.value.trim();if(!key)throw Error('Tên field không được trống.');return {...original,field:key,operator:op.value,value:parseValue(value.value)};});
-    if(validate&&!filters.length)throw Error('Cần ít nhất một điều kiện.');
-    const evaluation_spec={...parseObject(el('arEvalExtra').value,'Đánh giá nâng cao'),evaluation_type,filters};
-    const execution_type=el('arAction').value;if(!execution_type)throw Error('Chọn hành động.');
-    const execution_spec={...parseObject(el('arExecExtra').value,'Tham số hành động'),execution_type};
-    const schedule_type=el('arSchedule').value;
-    const schedule_spec=schedule_type?{...parseObject(el('arScheduleExtra').value,'Lịch nâng cao'),schedule_type}:null;
-    if(validate&&evaluation_type==='SCHEDULE'&&!schedule_spec)throw Error('Rule theo lịch cần chọn lịch.');
-    if(validate&&evaluation_type==='TRIGGER'&&!object(evaluation_spec.trigger))throw Error('Rule trigger cần cấu hình trigger trong JSON đánh giá nâng cao.');
-    if(validate&&schedule_type==='CUSTOM'&&(!Array.isArray(schedule_spec.schedule)||!schedule_spec.schedule.length))throw Error('Lịch CUSTOM cần mảng schedule.');
+  const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+  function addWindow(w={start_minute:0,end_minute:1440,days:[0,1,2,3,4,5,6]}){
+    const row=node('div',undefined,'ar-filter'),days=node('div',undefined,'ar-row'),checks=[];
+    ['CN','T2','T3','T4','T5','T6','T7'].forEach((label,i)=>{const l=node('label',label),x=node('input');x.type='checkbox';x.checked=(w.days||[]).includes(i);l.prepend(x);days.append(l);checks.push(x);});
+    const start=node('select'),end=node('select');for(let m=0;m<=1440;m+=30){const label=String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0');if(m<1440)start.add(new Option(label,m));end.add(new Option(label,m));}pick(start,String(w.start_minute??0));pick(end,String(w.end_minute??1440));
+    row.append(days,node('div','Bắt đầu / kết thúc','ar-sub'));const line=node('div',undefined,'ar-row');line.append(start,end);row.append(line,button('Bỏ khung giờ',()=>row.remove(),'ar-quiet'));row._window={checks,start,end,original:copy(w)};el('arWindows').append(row);
+  }
+  function windowValues(){
+    return [...el('arWindows').children].map(r=>{const {checks,start,end,original}=r._window,d=checks.flatMap((x,i)=>x.checked?[i]:[]),a=Number(start.value),b=Number(end.value);if(!d.length||!start.value||!end.value||a<0||a>=1440||b<0||b>1440||a%30||b%30)throw Error('Chọn ngày và khung giờ hợp lệ (bội số 30 phút).');return {...original,start_minute:a,end_minute:b,days:d};});
+  }
+  function scheduleVisibility(){el('arCustom').hidden=el('arSchedule').value!=='CUSTOM';}
+  function formState(){return {scope:el('arScope').value,time:el('arTime').value,a:el('arAction').value,amount:el('arAmount').value,unit:el('arUnit').value,limit:el('arLimit').value,frequency:el('arFrequency').value,schedule:el('arSchedule').value,windows:[...el('arWindows').children].map(r=>{const {checks,start,end}=r._window;return [start.value,end.value,checks.map(x=>x.checked)];})};}
+  function readDraft(){
+    const e=editing,source=e.source,ini=e.form,now=formState(),name=el('arName').value.trim();if(!name)throw Error('Nhập tên rule.');
+    const oldE=source.evaluation_spec,oldX=source.execution_spec;let evaluation_spec=copy(oldE),execution_spec=copy(oldX),schedule_spec=source.schedule_spec?copy(source.schedule_spec):null;
+    const picks=[...el('arFilters').children].map(readFilter);
+    const originalConditions=(oldE.filters||[]).filter(f=>!['entity_type','time_preset'].includes(f.field));
+    const filtersChanged=!same(picks,originalConditions)||now.scope!==ini.scope||now.time!==ini.time;
+    if(filtersChanged){
+      const special=(oldE.filters||[]).filter(f=>['entity_type','time_preset'].includes(f.field));
+      for(const [key,value,previous] of [['entity_type',now.scope,ini.scope],['time_preset',now.time,ini.time]]){
+        if(value!==previous){for(let i=special.length-1;i>=0;i--)if(special[i].field===key)special.splice(i,1);if(value)special.push({field:key,operator:'EQUAL',value});}
+      }
+      evaluation_spec={...oldE,filters:[...special,...picks]};
+    }
+    if(!evaluation_spec.filters?.length)throw Error('Cần ít nhất một điều kiện hoặc phạm vi.');if(!e.original&&!picks.length)throw Error('Thêm ít nhất một điều kiện trước khi tạo rule.');
+    const actionModified=!e.original||['a','amount','unit','limit','frequency'].some(k=>now[k]!==ini[k]);
+    if(actionModified&&now.a!=='KEEP'){
+      if(changing(now.a)){
+        const required=actionKind(now.a)==='CAMPAIGN'?'CAMPAIGN':'ADSET';
+        if(now.scope!==required)throw Error('Hành động này cần áp dụng cho '+(required==='ADSET'?'nhóm quảng cáo.':'chiến dịch.'));
+        if(oldE.evaluation_type!=='SCHEDULE')throw Error('Rule bid/ngân sách cần chạy theo lịch. Hãy tạo rule theo lịch mới.');
+        execution_spec=buildChange(oldX,now.a,now.amount,now.unit,now.limit,now.frequency,currency());
+      }else if(now.a!==ini.a||!e.original){
+        execution_spec={...oldX,execution_type:now.a};
+        if(oldX.execution_options)execution_spec.execution_options=oldX.execution_options.filter(x=>!['change_spec','action_frequency','execution_count_limit'].includes(x.field));
+      }
+    }
+    if(now.schedule!==ini.schedule||!same(now.windows,ini.windows)){
+      if(!now.schedule)throw Error('Không thể đổi lịch thành trigger trong chế độ đơn giản.');
+      if(oldE.evaluation_type!=='SCHEDULE')throw Error('Rule trigger cần chỉnh trên Facebook.');
+      schedule_spec={...strip(source.schedule_spec,['schedule','schedule_type']),schedule_type:now.schedule};
+      if(now.schedule==='CUSTOM'){schedule_spec.schedule=windowValues();if(!schedule_spec.schedule.length)throw Error('Thêm ít nhất một khung giờ.');}
+    }
+    if(!e.original&&changing(now.a)&&!schedule_spec)throw Error('Chọn lịch chạy.');
     return {name,evaluation_spec,execution_spec,schedule_spec};
   }
-  const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
   function payload(draft,original){
     if(!original){const p={...draft,status:'DISABLED'};if(!p.schedule_spec)delete p.schedule_spec;return p;}
     const result={};
@@ -158,18 +239,26 @@ const MetaRules = (() => {
       try{original=await request(String(id),{fields});if(!current(rev,acc))return;if(original.account_id&&String(original.account_id).replace(/^act_/,'')!==acc.slice(4))throw Error('Rule thuộc tài khoản khác.');if(!object(original.evaluation_spec)||!object(original.execution_spec))throw Error('Meta không trả đủ cấu hình, hãy sửa trên Ads Manager để tránh mất dữ liệu.');}
       catch(e){message(e.message,true);return;}finally{setLock(false);}
     }
-    const source=original||{name:'',evaluation_spec:{evaluation_type:'SCHEDULE',filters:[{field:'entity_type',operator:'EQUAL',value:'ADSET'},{field:'time_preset',operator:'EQUAL',value:'TODAY'},{field:'spent',operator:'GREATER_THAN',value:0}]},execution_spec:{execution_type:'NOTIFICATION'},schedule_spec:{schedule_type:'SEMI_HOURLY'}};
-    editing={id,acc,original:original?copy(original):null,token:localStorage.tk};
-    el('arEditTitle').textContent=id?'Sửa rule':'Tạo rule mới (mặc định tắt)';el('arEditAccount').textContent=accountLabel();el('arName').value=source.name||'';
-    pick(el('arEvalType'),source.evaluation_spec.evaluation_type||'SCHEDULE');
-    el('arFilters').replaceChildren();(source.evaluation_spec.filters||[]).forEach(addFilter);
-    el('arEvalExtra').value=pretty(strip(source.evaluation_spec,['evaluation_type','filters']));
-    pick(el('arAction'),source.execution_spec.execution_type||'NOTIFICATION');
-    el('arExecExtra').value=pretty(strip(source.execution_spec,['execution_type']));
-    pick(el('arSchedule'),source.schedule_spec?.schedule_type||'');
-    el('arScheduleExtra').value=pretty(strip(source.schedule_spec,['schedule_type']));
-    el('arScheduleDetails').open=source.schedule_spec?.schedule_type==='CUSTOM';
-    editing.initial=readDraft(false);message('');message('',false,'arEditorMessage');show('editor');
+    const source=original||{name:'',evaluation_spec:{evaluation_type:'SCHEDULE',filters:[{field:'entity_type',operator:'EQUAL',value:'ADSET'},{field:'time_preset',operator:'EQUAL',value:'TODAY'}]},execution_spec:{execution_type:'NOTIFICATION'},schedule_spec:{schedule_type:'SEMI_HOURLY'}};
+    editing={id,acc,original:original?copy(original):null,source:copy(source),token:localStorage.tk};
+    el('arEditTitle').textContent=id?'Sửa rule':'Tạo rule mới';el('arEditAccount').textContent=accountLabel();el('arName').value=source.name||'';
+    const filters=source.evaluation_spec.filters||[],scope=filters.find(f=>f.field==='entity_type'&&f.operator==='EQUAL'),time=filters.find(f=>f.field==='time_preset'&&f.operator==='EQUAL');
+    pick(el('arScope'),scope?.value||'');pick(el('arTime'),time?.value||'');
+    el('arScopeNote').hidden=!filters.some(f=>['id','campaign.id','adset.id','ad.id'].includes(f.field));el('arScopeNote').textContent='Rule có phạm vi ID cụ thể; các ID hiện tại sẽ được giữ nguyên.';
+    el('arFilters').replaceChildren();filters.filter(f=>!['entity_type','time_preset'].includes(f.field)).forEach(addFilter);
+    el('arAction').replaceChildren();Object.entries(simpleActions).forEach(([v,l])=>el('arAction').add(new Option(l,v)));
+    const chosen=changeAction(source.execution_spec);pick(el('arAction'),chosen==='KEEP'||!Object.prototype.hasOwnProperty.call(simpleActions,chosen)?'KEEP':chosen);
+    if(el('arAction').value==='KEEP')el('arAction').selectedOptions[0].textContent='Giữ hành động gốc (nâng cao)';
+    const opt=source.execution_spec.execution_options,change=optionValue(opt,'change_spec'),percent=String(change?.unit).toUpperCase()==='PERCENTAGE';
+    el('arUnit').value=percent?'percent':'money';el('arAmount').value=change?.amount!=null?(percent?Math.abs(Number(change.amount)):major(Math.abs(Number(change.amount)),currency())):'';
+    el('arLimit').value=change?.limit!=null?major(change.limit,currency()):'';
+    pick(el('arFrequency'),String(optionValue(opt,'action_frequency')??(original?'':'60')));
+    pick(el('arSchedule'),source.schedule_spec?.schedule_type||'');el('arWindows').replaceChildren();
+    (source.schedule_spec?.schedule||[]).forEach(addWindow);
+    el('arPreserve').hidden=chosen!=='KEEP'&&Object.prototype.hasOwnProperty.call(simpleActions,chosen)&&source.evaluation_spec.evaluation_type==='SCHEDULE';
+    el('arPreserve').textContent='Rule có cấu hình nâng cao. Phần chưa hỗ trợ sửa sẽ được giữ nguyên; có thể chỉnh thêm trên Facebook.';
+    el('arDeleteEdit').hidden=!id;bidVisibility();scheduleVisibility();editing.form=formState();editing.initial={name:source.name,evaluation_spec:source.evaluation_spec,execution_spec:source.execution_spec,schedule_spec:source.schedule_spec||null};
+    message('');message('',false,'arEditorMessage');show('editor');
   }
   async function save(){
     if(locked||!editing)return;
@@ -231,7 +320,7 @@ const MetaRules = (() => {
   }
   function init(){
     const list=node('datalist');list.id='arFieldOptions';filterFields.forEach(f=>{const o=node('option');o.value=f;list.append(o);});el('arPanel').append(list);
-    Object.entries(actions).forEach(([v,l])=>el('arAction').add(new Option(l,v)));
+    el('arAction').onchange=actionChanged;el('arSchedule').onchange=scheduleVisibility;el('arAddWindow').onclick=()=>addWindow();el('arDeleteEdit').onclick=()=>editing?.id&&mutate(editing.id,'DELETE');
     el('arAccount').onchange=()=>{if(editing&&!confirm('Bỏ thay đổi chưa lưu và đổi tài khoản?')){el('arAccount').value=account;return;}account=accountId();reset();refresh();};
     el('arRefresh').onclick=()=>{if(!editing||confirm('Bỏ thay đổi chưa lưu và tải lại?'))refresh();};el('arNew').onclick=()=>{if(!editing||confirm('Bỏ thay đổi chưa lưu và tạo rule mới?'))edit();};el('arSearch').oninput=render;el('arStatusFilter').onchange=render;
     el('arOpen').onclick=()=>{if(accountId())location.href='https://business.facebook.com/ads/manager/rules/management/?act='+accountId().slice(4);};

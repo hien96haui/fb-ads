@@ -1,6 +1,6 @@
 // Local unit test: no real token, no network, no browser.
 const assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('node:fs'),path=require('node:path');
-const code=fs.readFileSync(path.join(__dirname,'../app/src/main/assets/automated-rules.js'),'utf8').replace('return {init,open,syncAccounts,back};','return {init,open,syncAccounts,back,request,listAll,payload,nextURL,parseValue};');
+const code=fs.readFileSync(path.join(__dirname,'../app/src/main/assets/automated-rules.js'),'utf8').replace('return {init,open,syncAccounts,back};','return {init,open,syncAccounts,back,request,listAll,payload,nextURL,buildChange,changeAction,currencyOffset,minor};');
 const requests=[];
 const ctx={API:'https://graph.facebook.com/v27.0/',localStorage:{tk:'mock-token'},URL,URLSearchParams,AbortController,setTimeout,clearTimeout,fetch:async(url,opts)=>{
   const u=new URL(url);requests.push({u,opts});
@@ -26,6 +26,17 @@ const normal=x=>JSON.parse(JSON.stringify(x));
   await api.request('123',{},'DELETE');assert.equal(requests.at(-1).opts.method,'DELETE');
   assert.equal((await api.request('123/history',{limit:25})).data.length,1);
   await assert.rejects(api.request('999'),/190/);
-  assert.equal(api.parseValue('"ADSET"'),'ADSET');assert.throws(()=>api.parseValue('invalid'));
-  console.log('PASS: API pagination, token override, allowed URL, create disabled, change-only payload, enable, delete, history, API errors and JSON validation.');
+  const orig={execution_type:'CHANGE_BID',execution_options:[{field:'user_ids',operator:'EQUAL',value:['99']},{field:'change_spec',operator:'EQUAL',value:{amount:100,unit:'ACCOUNT_CURRENCY',limit:2000}}]};
+  const inc=api.buildChange(orig,'BID_UP','2','money','21','60','USD');
+  assert.deepEqual(normal(inc.execution_options.find(x=>x.field==='change_spec').value),{amount:200,unit:'ACCOUNT_CURRENCY',limit:2100});
+  assert.equal(inc.execution_options.find(x=>x.field==='action_frequency').value,60);
+  assert.equal(api.changeAction(inc),'BID_UP');
+  const dec=api.buildChange(inc,'BID_DOWN','10','percent','5','120','USD');
+  assert.deepEqual(normal(dec.execution_options.find(x=>x.field==='change_spec').value),{amount:-10,unit:'PERCENTAGE',limit:500});
+  assert.equal(api.changeAction(dec),'BID_DOWN');
+  assert.equal(dec.execution_options.find(x=>x.field==='user_ids').value[0],'99');
+  assert.equal(api.minor('1000','VND'),1000);
+  assert.throws(()=>api.buildChange(orig,'BID_UP','2','money','','60','USD'));
+  assert.throws(()=>api.buildChange(orig,'BID_DOWN','100','percent','1','60','USD'));
+  console.log('PASS: API pagination, token override, allowed URL, create disabled, change-only payload, enable, delete, history, API errors and bid conversions.');
 })().catch(e=>{console.error(e);process.exit(1)});
