@@ -20,6 +20,12 @@ nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:var(--card);b
 #bar{position:fixed;bottom:58px;left:0;right:0;background:var(--ink);color:#fff;padding:10px;z-index:3}#bar div+div{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px}#bar button{margin:6px 0 0;background:#ffffff1f}
 .w{overflow-x:auto;background:var(--card);border-radius:12px;margin-bottom:8px}table{border-collapse:collapse;white-space:nowrap;font-size:13px}td,th{padding:10px 9px;border-bottom:1px solid var(--line);text-align:right}th{color:var(--mut)}.n{position:sticky;left:0;background:var(--card);text-align:left;width:170px;min-width:170px;max-width:170px;white-space:normal;overflow-wrap:anywhere;box-shadow:2px 0 4px #0001}.dot{display:inline-block;width:8px;height:8px;border-radius:4px;background:#b8c4c3;margin-right:5px}.dot.on{background:#16a34a}
 [hidden]{display:none!important}
+#arPanel textarea{width:100%;font:inherit;padding:10px;border:1px solid var(--line);border-radius:8px;resize:vertical;background:#fff;color:var(--ink)}
+#arPanel label{display:block;font-weight:600;margin:8px 0 4px}
+#arPanel button:disabled{opacity:.45}#arPanel .ar-row{display:flex;gap:6px;align-items:center}#arPanel .ar-row>*{flex:1;min-width:0}
+#arPanel .ar-sub{font-size:12px;color:var(--mut);overflow-wrap:anywhere}#arPanel .ar-item{border:1px solid var(--line);border-radius:10px;padding:12px;margin:8px 0;overflow-wrap:anywhere}
+#arPanel .ar-quiet{background:#e7efed;color:var(--ink)}#arPanel .ar-danger{background:#a12a2a}#arPanel pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px}
+#arPanel .ar-filter{border:1px solid var(--line);border-radius:8px;padding:8px;margin:6px 0}#arPanel .ar-status{font-weight:700}
 </style>
 <header><select id="acc" onchange="load()"><option value="">Chưa có tài khoản</option></select>
 <div class="chips" id="chips"></div>
@@ -30,16 +36,41 @@ nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:var(--card);b
 <select id="step" onchange="trend()"><option value="1|last_30d">Theo ngày (30 ngày)</option><option value="7|last_90d">Theo đợt 7 ngày (90 ngày)</option><option value="monthly|maximum">Theo tháng (tất cả)</option></select><div id="pt"></div><div id="ch"></div></div>
 <button onclick="fresh=true;load()">Làm mới số liệu</button></section>
 <section hidden><div id="list"><div id="lv" style="display:flex;gap:6px"></div><div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><select id="flt" onchange="refilter('f',this.value)"><option value="on">Đang bật</option><option value="all">Tất cả</option></select><select id="size" onchange="refilter('n',this.value)"><option value="10">10 / trang</option><option value="25">25 / trang</option><option value="100">100 / trang</option></select></div><select id="sort" onchange="sortBy('tb',this.value)"></select><div id="det"></div><div id="tb"></div></div></section>
-<section hidden><div class="box"><label><input type="checkbox" id="bg" onchange="localStorage.bg=this.checked?1:'';setBg()"> Báo sale cả khi tắt màn hình (mọi tài khoản)</label><select id="bm" onchange="localStorage.bm=this.value;setBg()"><option value="5">Kiểm tra mỗi 5 phút</option><option value="10">Mỗi 10 phút</option><option value="15">Mỗi 15 phút</option><option value="30">Mỗi 30 phút</option><option value="60">Mỗi 60 phút</option></select><select id="bs" onchange="localStorage.bs=this.value;setBg()"><option value="5">Kêu bíp 5 giây</option><option value="6">6 giây</option><option value="7">7 giây</option><option value="8">8 giây</option><option value="9">9 giây</option><option value="10">10 giây</option></select><button onclick="window.A&&A.testNotify(+$('bs').value)">Thử thông báo</button></div><div class="box"><h3 style="margin-top:0">Rule tổng</h3>
+<section hidden><div class="box"><label><input type="checkbox" id="bg" onchange="localStorage.bg=this.checked?1:'';setBg()"> Báo sale cả khi tắt màn hình (mọi tài khoản)</label><select id="bm" onchange="localStorage.bm=this.value;setBg()"><option value="5">Kiểm tra mỗi 5 phút</option><option value="10">Mỗi 10 phút</option><option value="15">Mỗi 15 phút</option><option value="30">Mỗi 30 phút</option><option value="60">Mỗi 60 phút</option></select><select id="bs" onchange="localStorage.bs=this.value;setBg()"><option value="5">Kêu bíp 5 giây</option><option value="6">6 giây</option><option value="7">7 giây</option><option value="8">8 giây</option><option value="9">9 giây</option><option value="10">10 giây</option></select><button onclick="window.A&&A.testNotify(+$('bs').value)">Thử thông báo</button></div><div class="box"><h3 style="margin-top:0">Rule cảnh báo nội bộ</h3>
 <select id="rs"><option value="acc">Tổng tài khoản hôm nay</option><option value="camp">Mỗi chiến dịch hôm nay</option></select>
 <select id="rm"></select><select id="ro"><option value=">">lớn hơn hoặc bằng</option><option value="<">nhỏ hơn hoặc bằng</option></select>
 <input id="rv" type="number" placeholder="Giá trị"><input id="rmin" type="number" placeholder="Chỉ xét khi chi tiêu từ">
 <button onclick="addRule()">Thêm rule</button><div id="rl"></div>
 <label><input type="checkbox" id="np" onchange="localStorage.np=this.checked?1:'';watch()"> Báo khi có purchase mới</label>
 <p><button onclick="ring('Thử chuông')">Thử chuông và rung</button>Kiểm tra mỗi 15 phút, chỉ khi app đang mở.</p></div><div id="log"></div></section>
-<section hidden><div class="box" id="cfg"><h3 style="margin-top:0">Tài khoản Facebook</h3><input id="tk" type="password" placeholder="Dán access token"><button onclick="save()">Lưu và tải tài khoản</button><button onclick="logout()" style="background:#a12a2a">Đăng xuất</button></div></section></main>
+<section hidden><div class="box" id="cfg"><h3 style="margin-top:0">Tài khoản Facebook</h3><input id="tk" type="password" placeholder="Dán access token"><button onclick="save()">Lưu và tải tài khoản</button><button onclick="logout()" style="background:#a12a2a">Đăng xuất</button></div><div class="box" id="arPanel">
+<h3 style="margin-top:0">Automated Rules Facebook</h3>
+<p class="ar-sub">Rule chạy trên máy chủ Meta, độc lập với cảnh báo Purchase của app.</p>
+<label for="arAccount">Tài khoản quảng cáo</label><select id="arAccount"><option value="">Chưa có tài khoản</option></select>
+<div class="ar-row"><button id="arRefresh" class="ar-quiet">Tải lại</button><button id="arNew">+ Tạo rule</button></div>
+<button class="ar-quiet" id="arOpen">Mở quản lý trên Facebook</button>
+<div id="arMessage" role="status" aria-live="polite"></div>
+<div id="arBrowse"><input id="arSearch" placeholder="Tìm tên / ID rule"><select id="arStatusFilter"><option value="">Mọi trạng thái</option><option value="ENABLED">Đang bật</option><option value="DISABLED">Đã tắt</option><option value="HAS_ISSUES">Có lỗi</option></select><div id="arList"></div></div>
+<div id="arEditor" hidden>
+<h3 id="arEditTitle"></h3>
+<p id="arEditAccount" class="ar-sub"></p>
+<label for="arName">Tên rule</label><input id="arName" maxlength="255">
+<label for="arEvalType">Loại đánh giá</label><select id="arEvalType"><option>SCHEDULE</option><option>TRIGGER</option></select>
+<label>Điều kiện / phạm vi áp dụng (AND)</label><p class="ar-sub">Tên field và toán tử theo Meta Rules API. Giá trị tiền dùng đơn vị nhỏ nhất của tiền tài khoản (ví dụ EUR: 50 = 0,50 €). Chọn mã hiện có trên rule hoặc nhập field tùy chỉnh.</p>
+<div id="arFilters"></div><button id="arAddFilter" class="ar-quiet">+ Thêm điều kiện</button>
+<details><summary>Cấu hình đánh giá nâng cao (JSON)</summary><p class="ar-sub">Ví dụ trigger. Không nhập lại filters hoặc evaluation_type tại đây.</p><textarea id="arEvalExtra" rows="4" spellcheck="false"></textarea></details>
+<label for="arAction">Hành động</label><select id="arAction"></select>
+<label for="arExecExtra">Tham số hành động (JSON)</label><p class="ar-sub">Giữ nguyên tham số của rule cũ. Với hành động tăng/giảm ngân sách, cần điền execution_options phù hợp Meta.</p><textarea id="arExecExtra" rows="5" spellcheck="false"></textarea>
+<label for="arSchedule">Lịch kiểm tra</label><select id="arSchedule"><option value="">Không có lịch (trigger)</option><option value="SEMI_HOURLY">Mỗi 30 phút</option><option value="HOURLY">Mỗi giờ</option><option value="DAILY">Hàng ngày</option><option value="CUSTOM">Lịch tùy chỉnh</option></select>
+<details id="arScheduleDetails"><summary>Lịch nâng cao (JSON)</summary><p class="ar-sub">CUSTOM cần schedule gồm start_minute, end_minute, days theo Meta.</p><textarea id="arScheduleExtra" rows="5" spellcheck="false"></textarea></details>
+<div id="arEditorMessage" role="status" aria-live="polite"></div>
+<div class="ar-row"><button id="arSave">Lưu rule</button><button id="arCancel" class="ar-quiet">Hủy</button></div>
+</div>
+<div id="arHistory" hidden><h3 id="arHistoryTitle"></h3><div class="ar-row"><button id="arHistoryClose" class="ar-quiet">Quay lại</button><button id="arHistoryReload" class="ar-quiet">Tải lại</button></div><label><input type="checkbox" id="arChangesOnly"> Chỉ lần có thay đổi</label><div id="arHistoryList"></div><button id="arHistoryMore" hidden>Tải thêm lịch sử</button></div>
+</div></section></main>
 <div id="bar" hidden><div id="cnt"></div><div><button onclick="clearSel()">Bỏ chọn tất cả</button><button onclick="act('on')">Bật</button><button onclick="act('off')">Tắt</button><button onclick="act('name')">Đổi tên</button><button onclick="act('budget')">Ngân sách</button><button onclick="act('copy')">Nhân bản</button><button onclick="act('del')" style="background:#a12a2a">Xóa</button></div></div>
 <nav><button class="on" onclick="go(0)">Tổng quan</button><button onclick="go(1)">Chiến dịch</button><button onclick="go(2)">Cảnh báo</button><button onclick="go(3)">Cài đặt</button></nav>
+<script src="automated-rules.js"></script>
 <script>
 const API='https://graph.facebook.com/v27.0/',$=i=>document.getElementById(i);
 const M=[['spend','Chi tiêu'],['impressions','Hiển thị'],['clicks','Link Click'],['ctr','CTR link %'],['cpm','CPM'],['cpc','CPC link'],['atc','Thêm giỏ (ATC)'],['co','Checkout'],['pur','Purchase'],['cpa','Chi phí/Purchase'],['val','Doanh thu'],['roas','ROAS']];
@@ -68,7 +99,7 @@ async function save(){
   try{
     const a=await get('me/adaccounts',{fields:'name,currency'});
     $('acc').innerHTML='';a.forEach(x=>{const o=new Option(x.name+' ('+x.currency+')',x.id);o.dataset.c=x.currency;$('acc').add(o)});
-    $('tk').value='';go(0);setBg();load();
+    $('tk').value='';MetaRules.syncAccounts();go(0);setBg();load();
   }catch(e){$('msg').textContent='Lỗi: '+e.message}
 }
 async function load(){
@@ -108,6 +139,7 @@ function summary(s,total){
   $('sum').innerHTML='<div class="box hero"><span>Đã chi ('+cur+')</span><b>'+F(s.spend)+'</b><span>Ngân sách ngày đang bật: '+F(total)+'</span></div><div class="g">'+card('Purchase',F(s.pur))+card('ROAS',F(s.roas))+card('Chi phí/Purchase',F(s.cpa))+card('CPM',F(s.cpm))+card('CTR link',F(s.ctr)+'%')+card('CPC link',F(s.cpc))+'</div><div class="box"><h3 style="margin-top:0">Phễu chuyển đổi</h3>'+steps.map((x,i)=>{const prev=i?+steps[i-1][1]:0;return '<div class="f"><div><span>'+x[0]+(prev?' ('+F(x[1]/prev*100)+'%)':'')+'</span><b>'+F(x[1])+'</b></div><i style="width:'+(x[1]>0?Math.max(2,Math.sqrt(x[1]/(+s.impressions||1))*100):0)+'%"></i></div>'}).join('')+'<div>Doanh thu: <b>'+F(s.val)+'</b></div></div>';
 }
 function go(i){
+  if(i===3)MetaRules.open();
   document.querySelectorAll('section').forEach((e,k)=>e.hidden=k!==i);
   document.querySelectorAll('nav button').forEach((e,k)=>e.className=k===i?'on':'');
   scrollTo(0,0);
@@ -163,6 +195,7 @@ function refilter(k,v){
   Object.keys(tabs).forEach(el=>{const t=tabs[el];if($(el)){t.page=0;table(el,t.rows,t.link,t.key,t.dir)}});
 }
 function back(){
+  if(!document.querySelectorAll('section')[3].hidden&&MetaRules.back())return true;
   if(document.querySelectorAll('section')[1].hidden){if(!document.querySelector('section').hidden)return false;go(0);return true}
   if($('info')){$('info').remove();return true}
   if(lvl){level(lvl-1);return true}
@@ -284,7 +317,7 @@ function logout(){
 M.forEach(m=>$('rm').add(new Option(m[1],m[0])));
 $('np').checked=!!localStorage.np;$('bg').checked=!!localStorage.bg;$('bm').value=localStorage.bm||5;$('bs').value=localStorage.bs||5;drawRules();
 ['spend',...M.map(m=>m[0]).slice(1)].forEach(k=>$('sort').add(new Option('Sắp xếp: '+M.find(m=>m[0]===k)[1],k)));$('sort').add(new Option('Sắp xếp: Tên','name'));chips();$('flt').value=localStorage.f||'on';$('size').value=localStorage.n||10;
-if(localStorage.tk)save();else go(3);
+MetaRules.init();if(localStorage.tk)save();else go(3);
 let ty=null,tx=0,last=0;
 addEventListener('touchstart',e=>{ty=scrollY<=0&&!e.target.closest('#bar,nav')?e.touches[0].clientY:null;tx=e.touches[0].clientX},{passive:true});
 addEventListener('touchend',async e=>{
