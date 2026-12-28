@@ -42,7 +42,7 @@ nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:var(--card);b
 <nav><button class="on" onclick="go(0)">Tổng quan</button><button onclick="go(1)">Chiến dịch</button><button onclick="go(2)">Cảnh báo</button><button onclick="go(3)">Cài đặt</button></nav>
 <script>
 const API='https://graph.facebook.com/v27.0/',$=i=>document.getElementById(i);
-const M=[['spend','Chi tiêu'],['impressions','Hiển thị'],['clicks','Click'],['ctr','CTR %'],['cpm','CPM'],['cpc','CPC'],['atc','Thêm giỏ (ATC)'],['co','Checkout'],['pur','Purchase'],['cpa','Chi phí/Purchase'],['val','Doanh thu'],['roas','ROAS']];
+const M=[['spend','Chi tiêu'],['impressions','Hiển thị'],['clicks','Link Click'],['ctr','CTR link %'],['cpm','CPM'],['cpc','CPC link'],['atc','Thêm giỏ (ATC)'],['co','Checkout'],['pur','Purchase'],['cpa','Chi phí/Purchase'],['val','Doanh thu'],['roas','ROAS']];
 let days=[],run=0,cur='';
 M.forEach(m=>$('met').add(new Option(m[1],m[0])));
 const F=n=>(+n||0).toLocaleString('vi-VN',{maximumFractionDigits:2});
@@ -60,6 +60,7 @@ function row(r){
   const act=(a,t)=>+((r[a]||[]).find(x=>x.action_type===t)||{}).value||0;
   const purchase=a=>{const list=r[a]||[];for(const k of ['omni_purchase','purchase','offsite_conversion.fb_pixel_purchase']){const x=list.find(v=>v.action_type===k);if(x)return +x.value||0}return 0};
   const o={...r,atc:act('actions','omni_add_to_cart'),co:act('actions','omni_initiated_checkout'),pur:purchase('actions'),val:purchase('action_values')};
+  o.clicks=+r.inline_link_clicks||0;o.cpc=o.clicks?(+r.spend||0)/o.clicks:0;o.ctr=+r.impressions?o.clicks/(+r.impressions)*100:0;
   o.cpa=o.pur?r.spend/o.pur:0;o.roas=+r.spend?o.val/r.spend:0;return o;
 }
 async function save(){
@@ -74,7 +75,7 @@ async function load(){
   const id=$('acc').value;if(!id)return;
   const n=++run,range=$('range').value;cur=$('acc').selectedOptions[0].dataset.c;
   $('msg').textContent='Đang tải…';$('sum').innerHTML=$('ch').innerHTML=$('tb').innerHTML='';
-  const q={date_preset:range,fields:'spend,impressions,clicks,ctr,cpm,cpc,actions,action_values'};
+  const q={date_preset:range,fields:'spend,impressions,inline_link_clicks,inline_link_click_ctr,cpm,cost_per_inline_link_click,actions,action_values'};
   try{
     const t=await get(id+'/insights',q);
     const d=await get(id+'/insights',{...q,time_increment:range==='maximum'?'monthly':1});
@@ -103,8 +104,8 @@ async function load(){
 }
 const card=(l,v)=>'<div class="box"><span>'+l+'</span><b>'+v+'</b></div>';
 function summary(s,total){
-  const steps=[['Hiển thị',s.impressions],['Click',s.clicks],['Thêm giỏ',s.atc],['Checkout',s.co],['Purchase',s.pur]];
-  $('sum').innerHTML='<div class="box hero"><span>Đã chi ('+cur+')</span><b>'+F(s.spend)+'</b><span>Ngân sách ngày đang bật: '+F(total)+'</span></div><div class="g">'+card('Purchase',F(s.pur))+card('ROAS',F(s.roas))+card('Chi phí/Purchase',F(s.cpa))+card('CPM',F(s.cpm))+card('CTR',F(s.ctr)+'%')+card('CPC',F(s.cpc))+'</div><div class="box"><h3 style="margin-top:0">Phễu chuyển đổi</h3>'+steps.map((x,i)=>{const prev=i?+steps[i-1][1]:0;return '<div class="f"><div><span>'+x[0]+(prev?' ('+F(x[1]/prev*100)+'%)':'')+'</span><b>'+F(x[1])+'</b></div><i style="width:'+(x[1]>0?Math.max(2,Math.sqrt(x[1]/(+s.impressions||1))*100):0)+'%"></i></div>'}).join('')+'<div>Doanh thu: <b>'+F(s.val)+'</b></div></div>';
+  const steps=[['Hiển thị',s.impressions],['Link Click',s.clicks],['Thêm giỏ',s.atc],['Checkout',s.co],['Purchase',s.pur]];
+  $('sum').innerHTML='<div class="box hero"><span>Đã chi ('+cur+')</span><b>'+F(s.spend)+'</b><span>Ngân sách ngày đang bật: '+F(total)+'</span></div><div class="g">'+card('Purchase',F(s.pur))+card('ROAS',F(s.roas))+card('Chi phí/Purchase',F(s.cpa))+card('CPM',F(s.cpm))+card('CTR link',F(s.ctr)+'%')+card('CPC link',F(s.cpc))+'</div><div class="box"><h3 style="margin-top:0">Phễu chuyển đổi</h3>'+steps.map((x,i)=>{const prev=i?+steps[i-1][1]:0;return '<div class="f"><div><span>'+x[0]+(prev?' ('+F(x[1]/prev*100)+'%)':'')+'</span><b>'+F(x[1])+'</b></div><i style="width:'+(x[1]>0?Math.max(2,Math.sqrt(x[1]/(+s.impressions||1))*100):0)+'%"></i></div>'}).join('')+'<div>Doanh thu: <b>'+F(s.val)+'</b></div></div>';
 }
 function go(i){
   document.querySelectorAll('section').forEach((e,k)=>e.hidden=k!==i);
@@ -124,7 +125,7 @@ async function level(i){
   $('tb').textContent='Đang tải…';
   try{
     const list=await get(id+'/'+type+'s',{limit:200,fields:i===1?'name,effective_status,campaign_id,daily_budget,lifetime_budget,optimization_goal,start_time,targeting,promoted_object':'name,effective_status,campaign_id,adset_id'});
-    const ins=await get(id+'/insights',{date_preset:$('range').value,level:type,fields:type+'_id,spend,impressions,clicks,ctr,cpm,cpc,actions,action_values'});
+    const ins=await get(id+'/insights',{date_preset:$('range').value,level:type,fields:type+'_id,spend,impressions,inline_link_clicks,inline_link_click_ctr,cpm,cost_per_inline_link_click,actions,action_values'});
     if(n!==run||lvl!==i)return;
     const by=i===2&&sels[1].size?[sels[1],'sid','nhóm']:sels[0].size?[sels[0],'cid','chiến dịch']:null;
     let rows=join(list,ins,type+'_id');
@@ -225,7 +226,7 @@ function showAds(id){sels[1].clear();sels[1].set(id,tabs.tb.rows.find(r=>r.id===
 const offset=()=>['CLP','COP','CRC','HUF','ISK','IDR','JPY','KRW','PYG','TWD','VND'].includes(cur)?1:100;
 async function trend(){
   const [inc,preset]=$('step').value.split('|');
-  days=(await get($('acc').value+'/insights',{date_preset:preset,time_increment:inc,fields:'spend,impressions,clicks,ctr,cpm,cpc,actions,action_values'})).map(row);
+  days=(await get($('acc').value+'/insights',{date_preset:preset,time_increment:inc,fields:'spend,impressions,inline_link_clicks,inline_link_click_ctr,cpm,cost_per_inline_link_click,actions,action_values'})).map(row);
   chart();
 }
 const growth=(a,b)=>b?((a-b)/b*100>=0?'+':'')+F((a-b)/b*100)+'%':'-';
@@ -260,7 +261,7 @@ function watch(){
 async function check(){
   const id=$('acc').value;if(!id||busy)return;busy=true;
   try{
-    const q={date_preset:'today',fields:'spend,impressions,clicks,ctr,cpm,cpc,actions,action_values'};
+    const q={date_preset:'today',fields:'spend,impressions,inline_link_clicks,inline_link_click_ctr,cpm,cost_per_inline_link_click,actions,action_values'};
     const t=row((await get(id+'/insights',q))[0]||{spend:0});
     const c=rules().some(r=>r.s==='camp')?(await get(id+'/insights',{...q,level:'campaign',fields:q.fields+',campaign_id,campaign_name'})).map(row):[];
     const day=new Date().toDateString();
