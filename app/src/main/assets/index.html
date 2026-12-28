@@ -29,7 +29,7 @@ nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:var(--card);b
 <div class="box"><h3 style="margin-top:0">Tăng trưởng</h3><select id="met" onchange="chart()"></select>
 <select id="step" onchange="trend()"><option value="1|last_30d">Theo ngày (30 ngày)</option><option value="7|last_90d">Theo đợt 7 ngày (90 ngày)</option><option value="monthly|maximum">Theo tháng (tất cả)</option></select><div id="pt"></div><div id="ch"></div></div>
 <button onclick="fresh=true;load()">Làm mới số liệu</button></section>
-<section hidden><div id="list"><div id="lv" style="display:flex;gap:6px"></div><div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><select id="flt" onchange="refilter('f',this.value)"><option value="on">Đang bật</option><option value="all">Tất cả</option></select><select id="size" onchange="refilter('n',this.value)"><option value="10">10 / trang</option><option value="25">25 / trang</option><option value="100">100 / trang</option></select></div><select id="sort" onchange="sortBy('tb',this.value)"></select><div id="tb"></div></div><div id="det"></div></section>
+<section hidden><div id="list"><div id="lv" style="display:flex;gap:6px"></div><div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><select id="flt" onchange="refilter('f',this.value)"><option value="on">Đang bật</option><option value="all">Tất cả</option></select><select id="size" onchange="refilter('n',this.value)"><option value="10">10 / trang</option><option value="25">25 / trang</option><option value="100">100 / trang</option></select></div><select id="sort" onchange="sortBy('tb',this.value)"></select><div id="det"></div><div id="tb"></div></div></section>
 <section hidden><div class="box"><label><input type="checkbox" id="bg" onchange="localStorage.bg=this.checked?1:'';setBg()"> Báo sale cả khi tắt màn hình (mọi tài khoản)</label><button onclick="window.A&&A.testNotify()">Thử thông báo</button></div><div class="box"><h3 style="margin-top:0">Rule tổng</h3>
 <select id="rs"><option value="acc">Tổng tài khoản hôm nay</option><option value="camp">Mỗi chiến dịch hôm nay</option></select>
 <select id="rm"></select><select id="ro"><option value=">">lớn hơn hoặc bằng</option><option value="<">nhỏ hơn hoặc bằng</option></select>
@@ -38,7 +38,7 @@ nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:var(--card);b
 <label><input type="checkbox" id="np" onchange="localStorage.np=this.checked?1:'';watch()"> Báo khi có purchase mới</label>
 <p><button onclick="ring('Thử chuông')">Thử chuông và rung</button>Kiểm tra mỗi 15 phút, chỉ khi app đang mở.</p></div><div id="log"></div></section>
 <section hidden><div class="box" id="cfg"><h3 style="margin-top:0">Tài khoản Facebook</h3><input id="tk" type="password" placeholder="Dán access token"><button onclick="save()">Lưu và tải tài khoản</button><button onclick="logout()" style="background:#a12a2a">Đăng xuất</button></div></section></main>
-<div id="bar" hidden><div id="cnt"></div><div><button onclick="act('on')">Bật</button><button onclick="act('off')">Tắt</button><button onclick="act('name')">Đổi tên</button><button onclick="act('budget')">Ngân sách</button><button onclick="act('copy')">Nhân bản</button><button onclick="act('del')" style="background:#a12a2a">Xóa</button></div></div>
+<div id="bar" hidden><div id="cnt"></div><div><button onclick="clearSel()">Bỏ chọn tất cả</button><button onclick="act('on')">Bật</button><button onclick="act('off')">Tắt</button><button onclick="act('name')">Đổi tên</button><button onclick="act('budget')">Ngân sách</button><button onclick="act('copy')">Nhân bản</button><button onclick="act('del')" style="background:#a12a2a">Xóa</button></div></div>
 <nav><button class="on" onclick="go(0)">Tổng quan</button><button onclick="go(1)">Chiến dịch</button><button onclick="go(2)">Cảnh báo</button><button onclick="go(3)">Cài đặt</button></nav>
 <script>
 const API='https://graph.facebook.com/v27.0/',$=i=>document.getElementById(i);
@@ -93,7 +93,7 @@ async function load(){
     });
     const s=row(t[0]||{spend:0});
     summary(s,total);
-    sel.clear();count();$('det').innerHTML='';$('list').hidden=false;
+    sels.forEach(m=>m.clear());count();$('det').innerHTML='';$('list').hidden=false;
     camp=cp.map(x=>({...row(c.find(r=>r.campaign_id===x.id)||{spend:0}),id:x.id,name:x.name,budget:budget[x.id],daily:!!x.daily_budget,kind:'Chiến dịch',active:x.effective_status==='ACTIVE'}));
     await level(lvl);
     $('msg').textContent='Đơn vị tiền: '+cur+(t.length?'':'. Không có dữ liệu trong khoảng này.');
@@ -112,9 +112,9 @@ function go(i){
 }
 function chips(){$('chips').innerHTML=[...$('range').options].map(o=>'<button class="'+(o.selected?'on':'')+'" onclick="$(\'range\').value=\''+o.value+'\';chips();load()">'+o.text+'</button>').join('')}
 const tabs={};let camp=[],lvl=0;
+function tabsBar(){$('lv').innerHTML=['Chiến dịch','Nhóm QC','Quảng cáo'].map((t,k)=>'<button onclick="level('+k+')"'+(k===lvl?'':' style="background:#fff;color:#102a2b"')+'>'+t+(sels[k].size?' ('+sels[k].size+')':'')+'</button>').join('')}
 async function level(i){
-  lvl=i;sel.clear();count();
-  $('lv').innerHTML=['Chiến dịch','Nhóm QC','Quảng cáo'].map((t,k)=>'<button onclick="level('+k+')"'+(k===i?'':' style="background:#fff;color:#102a2b"')+'>'+t+'</button>').join('');
+  lvl=i;sel=sels[i];$('det').innerHTML='';count();
   if(tabs.tb)tabs.tb.page=0;
   const key=tabs.tb?tabs.tb.key:'spend',dir=tabs.tb?tabs.tb.dir:-1;
   if(!i)return table('tb',camp,true,key,dir);
@@ -122,15 +122,24 @@ async function level(i){
   if(!id)return;
   $('tb').textContent='Đang tải…';
   try{
-    const list=await get(id+'/'+type+'s',{fields:i===1?'name,effective_status,daily_budget,lifetime_budget':'name,effective_status'});
+    const list=await get(id+'/'+type+'s',{limit:200,fields:i===1?'name,effective_status,campaign_id,daily_budget,lifetime_budget,optimization_goal,start_time,targeting,promoted_object':'name,effective_status,campaign_id,adset_id'});
     const ins=await get(id+'/insights',{date_preset:$('range').value,level:type,fields:type+'_id,spend,impressions,clicks,ctr,cpm,cpc,actions,action_values'});
-    if(n===run&&lvl===i)table('tb',join(list,ins,type+'_id'),false,key,dir);
+    if(n!==run||lvl!==i)return;
+    const by=i===2&&sels[1].size?[sels[1],'sid','nhóm']:sels[0].size?[sels[0],'cid','chiến dịch']:null;
+    let rows=join(list,ins,type+'_id');
+    if(by)rows=rows.filter(r=>by[0].has(r[by[1]]));
+    const ids=new Set(rows.map(r=>r.id));
+    [...sel.keys()].forEach(k=>ids.has(k)||sel.delete(k));count();
+    if(by)$('det').innerHTML='<p>Chỉ hiện mục thuộc '+by[0].size+' '+by[2]+' đã chọn. <a href="#" onclick="unfilter();return false">Bỏ lọc</a></p>';
+    table('tb',rows,i===1,key,dir);
   }catch(e){$('tb').textContent='Lỗi: '+e.message}
 }
 function join(list,ins,k){
   const off=offset(),m=new Map(ins.map(r=>[r[k],r]));
-  return list.map(x=>({...row(m.get(x.id)||{spend:0}),id:x.id,name:x.name,active:x.effective_status==='ACTIVE',daily:!!x.daily_budget,kind:k==='ad_id'?'Quảng cáo':'Nhóm',budget:x.daily_budget?F(x.daily_budget/off)+'/ngày':x.lifetime_budget?F(x.lifetime_budget/off)+' trọn đời':'-'}));
+  return list.map(x=>({...row(m.get(x.id)||{spend:0}),id:x.id,name:x.name,cid:x.campaign_id,sid:x.adset_id,x,active:x.effective_status==='ACTIVE',daily:!!x.daily_budget,kind:k==='ad_id'?'Quảng cáo':'Nhóm',budget:x.daily_budget?F(x.daily_budget/off)+'/ngày':x.lifetime_budget?F(x.lifetime_budget/off)+' trọn đời':'-'}));
 }
+function unfilter(){sels[0].clear();sels[1].clear();level(lvl)}
+function clearSel(){sel.clear();count();const t=tabs.tb;table('tb',t.rows,t.link,t.key,t.dir)}
 function setBg(){
   if(!window.A)return;
   const on=localStorage.bg&&localStorage.tk;
@@ -151,14 +160,14 @@ function refilter(k,v){
   localStorage[k]=v;sel.clear();count();
   Object.keys(tabs).forEach(el=>{const t=tabs[el];if($(el)){t.page=0;table(el,t.rows,t.link,t.key,t.dir)}});
 }
-function closeDetail(){$('det').innerHTML='';$('list').hidden=false;sel.clear();count();const t=tabs.tb;if(t)table('tb',t.rows,true,t.key,t.dir)}
 function back(){
-  if($('det').innerHTML){closeDetail();go(1);return true}
-  if(!document.querySelector('section').hidden)return false;
+  if(document.querySelectorAll('section')[1].hidden){if(!document.querySelector('section').hidden)return false;go(0);return true}
+  if($('info')){$('info').remove();return true}
+  if(lvl){level(lvl-1);return true}
   go(0);return true;
 }
-const sel=new Map();let working=false;
-function count(){$('bar').hidden=!sel.size;$('cnt').textContent='Đã chọn '+sel.size+' mục'}
+const sels=[new Map(),new Map(),new Map()];let sel=sels[0];let working=false;
+function count(){tabsBar();$('bar').hidden=!sel.size;$('cnt').textContent='Đã chọn '+sel.size+' mục'}
 function pick(el,id,on){on?sel.set(id,tabs[el].rows.find(r=>r.id===id)):sel.delete(id);count()}
 function pickAll(el,on){const t=tabs[el];t.view.forEach(r=>on?sel.set(r.id,r):sel.delete(r.id));table(el,t.rows,t.link,t.key,t.dir);count()}
 async function send(id,method,p){
@@ -203,29 +212,15 @@ async function act(type){
   load();
 }
 function sortBy(el,k){const t=tabs[el];table(el,t.rows,t.link,k,t.key===k?-t.dir:-1)}
-async function detail(cid){
-  const box=$('det'),head='<button onclick="closeDetail()">‹ Quay lại chiến dịch</button>';
-  sel.clear();count();$('list').hidden=true;box.innerHTML=head+'Đang tải chi tiết…';scrollTo(0,0);
-  try{
-    const q={date_preset:$('range').value,fields:'spend,impressions,clicks,ctr,cpm,cpc,actions,action_values'};
-    const sets=await get(cid+'/adsets',{fields:'name,effective_status,daily_budget,lifetime_budget,optimization_goal,start_time,targeting,promoted_object'});
-    const ads=await get(cid+'/ads',{fields:'name,effective_status,adset_id,creative{effective_object_story_id}'});
-    const si=await get(cid+'/insights',{...q,level:'adset',fields:q.fields+',adset_id'});
-    const ai=await get(cid+'/insights',{...q,level:'ad',fields:q.fields+',ad_id'});
-    const off=offset();
-    const pages=new Set();
-    sets.forEach(x=>x.promoted_object&&x.promoted_object.page_id&&pages.add(x.promoted_object.page_id));
-    ads.forEach(x=>{const st=x.creative&&x.creative.effective_object_story_id;if(st)pages.add(st.split('_')[0])});
-    let info='';
-    for(const id of pages){
-      let pg={};try{pg=await get(id,{fields:'name,category,fan_count,link'})}catch(e){pg={name:'Page '+id+' (token không đọc được thông tin)'}}
-      info+='<p><a href="https://facebook.com/'+esc(id)+'">'+esc(pg.name||id)+'</a> '+esc(pg.category||'')+(pg.fan_count?', '+F(pg.fan_count)+' người theo dõi':'')+'</p>';
-    }
-    if(!$('list').hidden)return;
-    box.innerHTML=head+'<h3>'+esc((tabs.tb.rows.find(r=>r.id===cid)||{}).name||'')+'</h3><h3>Nhóm quảng cáo</h3><div id="ts"></div>'+sets.map(x=>{const g=x.targeting||{},geo=g.geo_locations||{};return '<p><b>'+esc(x.name)+'</b><br>Mục tiêu: '+esc(x.optimization_goal||'-')+'. Tuổi: '+(g.age_min||'?')+' đến '+(g.age_max||'?')+'. Quốc gia: '+esc((geo.countries||[]).join(', ')||'-')+'. Bắt đầu: '+esc((x.start_time||'').slice(0,10))+'</p>'}).join('')+'<h3>Quảng cáo</h3><div id="ta"></div>'+'<h3>Page</h3>'+(info||'<p>Không tìm thấy page.</p>');
-    table('ts',join(sets,si,'adset_id'));table('ta',join(ads,ai,'ad_id'));
-  }catch(e){box.innerHTML=head+'<p>Lỗi: '+esc(e.message)+'</p>'}
+async function detail(id){
+  if(!lvl){sels[0].clear();sels[0].set(id,tabs.tb.rows.find(r=>r.id===id));sels[1].clear();sels[2].clear();return level(1)}
+  const r=tabs.tb.rows.find(r=>r.id===id),x=r.x,g=x.targeting||{},pid=(x.promoted_object||{}).page_id;
+  if($('info'))$('info').remove();
+  $('det').insertAdjacentHTML('beforeend','<div class="box" id="info"><b>'+esc(x.name)+'</b><p>Mục tiêu: '+esc(x.optimization_goal||'-')+'<br>Tuổi: '+(g.age_min||'?')+' đến '+(g.age_max||'?')+'<br>Quốc gia: '+esc(((g.geo_locations||{}).countries||[]).join(', ')||'-')+'<br>Bắt đầu: '+esc((x.start_time||'-').slice(0,10))+(pid?'<br>Page: <a id="pg" href="https://facebook.com/'+esc(pid)+'">'+esc(pid)+'</a>':'')+'</p><button onclick="showAds(\''+id+'\')">Xem quảng cáo của nhóm này</button><button onclick="$(\'info\').remove()">Đóng</button></div>');
+  $('info').scrollIntoView({block:'center'});
+  if(pid)try{const pg=await get(pid,{fields:'name'});if($('pg'))$('pg').textContent=pg.name}catch(e){}
 }
+function showAds(id){sels[1].clear();sels[1].set(id,tabs.tb.rows.find(r=>r.id===id));sels[2].clear();level(2)}
 const offset=()=>['CLP','COP','CRC','HUF','ISK','IDR','JPY','KRW','PYG','TWD','VND'].includes(cur)?1:100;
 async function trend(){
   const [inc,preset]=$('step').value.split('|');
@@ -288,4 +283,16 @@ M.forEach(m=>$('rm').add(new Option(m[1],m[0])));
 $('np').checked=!!localStorage.np;$('bg').checked=!!localStorage.bg;drawRules();
 ['spend',...M.map(m=>m[0]).slice(1)].forEach(k=>$('sort').add(new Option('Sắp xếp: '+M.find(m=>m[0]===k)[1],k)));$('sort').add(new Option('Sắp xếp: Tên','name'));chips();$('flt').value=localStorage.f||'on';$('size').value=localStorage.n||10;
 if(localStorage.tk)save();else go(3);
+let ty=null,tx=0,last=0;
+addEventListener('touchstart',e=>{ty=scrollY<=0&&!e.target.closest('#bar,nav')?e.touches[0].clientY:null;tx=e.touches[0].clientX},{passive:true});
+addEventListener('touchend',async e=>{
+  if(ty===null)return;
+  const t=e.changedTouches[0],dy=t.clientY-ty;ty=null;
+  if(dy<130||dy<Math.abs(t.clientX-tx)*2||working||!$('acc').value)return;
+  if(Date.now()-last<30000){$('msg').textContent='Vừa tải xong, đợi 30 giây rồi kéo lại.';return}
+  last=Date.now();
+  Object.keys(localStorage).filter(k=>k.startsWith('c:')).forEach(k=>localStorage.removeItem(k));
+  $('msg').textContent='Đang tải lại…';
+  if(lvl&&!document.querySelectorAll('section')[1].hidden){await level(lvl);$('msg').textContent='Đã tải lại lúc '+new Date().toLocaleTimeString('vi-VN')}else load();
+},{passive:true});
 </script></html>
