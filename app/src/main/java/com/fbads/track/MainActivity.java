@@ -24,6 +24,13 @@ public class MainActivity extends Activity {
     setContentView(w);
     w.loadUrl("file:///android_asset/index.html");
   }
+  @JavascriptInterface public void bg(String token, String accounts) {
+    getSharedPreferences("w", 0).edit().clear().putString("tk", token).putString("acc", accounts).apply();
+    if (!token.isEmpty() && android.os.Build.VERSION.SDK_INT >= 33)
+      requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 1);
+    Watch.schedule(this, token.isEmpty() ? 0 : 5000);
+  }
+  @JavascriptInterface public void testNotify() { Watch.show(this, 99, "Thử báo sale", "Thông báo đang hoạt động"); }
   @JavascriptInterface public void keepOn(boolean on) {
     runOnUiThread(() -> { if (on) getWindow().addFlags(128); else getWindow().clearFlags(128); });
   }
