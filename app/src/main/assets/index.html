@@ -8,13 +8,23 @@ button{background:#14532d;color:#fff}
 svg{width:100%;background:#fff;margin-bottom:8px}
 .w{overflow-x:auto;background:#fff;margin-top:8px}table{border-collapse:collapse;white-space:nowrap}td,th{padding:8px;border-bottom:1px solid #e3e7eb;text-align:right}td:first-child,th:first-child{text-align:left}
 </style>
-<details id="cfg"><summary>Cài đặt token</summary><input id="tk" type="password" placeholder="Access token (quyền ads_read)"><button onclick="save()">Lưu và tải tài khoản</button></details>
+<details id="cfg"><summary>Cài đặt token</summary><input id="tk" type="password" placeholder="Access token (quyền ads_read)"><button onclick="save()">Lưu và tải tài khoản</button><button onclick="logout()">Đăng xuất</button></details>
 <select id="acc" onchange="load()"></select>
 <select id="range" onchange="load()">
 <option value="today">Hôm nay</option><option value="yesterday">Hôm qua</option><option value="this_week_mon_today">Tuần này</option><option value="last_week_mon_sun">Tuần trước</option><option value="last_7d" selected>7 ngày qua</option><option value="last_30d">30 ngày qua</option><option value="this_month">Tháng này</option><option value="last_month">Tháng trước</option><option value="maximum">Tất cả</option></select>
 <button onclick="fresh=true;load()">Làm mới</button><p id="msg"></p><div id="sum" class="g"></div>
-<p><select id="met" onchange="chart()"></select></p><div id="ch"></div>
-<h3>Chiến dịch</h3><div class="w"><table id="tb"></table></div>
+<h3>Biểu đồ tăng trưởng</h3><select id="met" onchange="chart()"></select>
+<select id="step" onchange="trend()"><option value="1|last_30d">Theo ngày (30 ngày)</option><option value="7|last_90d">Theo đợt 7 ngày (90 ngày)</option><option value="monthly|maximum">Theo tháng (tất cả)</option></select><div id="ch"></div><p id="pt"></p>
+<h3>Chiến dịch (bấm tên để xem chi tiết, bấm tiêu đề cột để sắp xếp)</h3><div class="w"><table id="tb"></table></div><div id="det"></div>
+<div style="position:sticky;bottom:0;background:#eef1f4;padding-top:6px"><div id="cnt">Chưa chọn mục nào</div><div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:4px">
+<button onclick="act('on')">Bật</button><button onclick="act('off')">Tắt</button><button onclick="act('name')">Đổi tên</button><button onclick="act('budget')">Ngân sách</button><button onclick="act('copy')">Nhân bản</button><button onclick="act('del')" style="background:#991b1b">Xóa</button></div></div>
+<details><summary>Rule tổng và thông báo</summary>
+<select id="rs"><option value="acc">Tổng tài khoản hôm nay</option><option value="camp">Mỗi chiến dịch hôm nay</option></select>
+<select id="rm"></select><select id="ro"><option value=">">lớn hơn hoặc bằng</option><option value="<">nhỏ hơn hoặc bằng</option></select>
+<input id="rv" type="number" placeholder="Giá trị"><input id="rmin" type="number" placeholder="Chỉ xét khi chi tiêu từ (0 = luôn xét)">
+<button onclick="addRule()">Thêm rule</button><div id="rl"></div>
+<label><input type="checkbox" id="np" style="width:auto" onchange="localStorage.np=this.checked?1:'';watch()"> Báo khi có purchase mới</label>
+<button onclick="ring('Thử chuông')">Thử chuông và rung</button><p>Kiểm tra mỗi 15 phút, chỉ khi app đang mở.</p></details><div id="log"></div>
 <script>
 const API='https://graph.facebook.com/v27.0/',$=i=>document.getElementById(i);
 const M=[['spend','Chi tiêu'],['impressions','Hiển thị'],['clicks','Click'],['ctr','CTR %'],['cpm','CPM'],['cpc','CPC'],['atc','Thêm giỏ (ATC)'],['co','Checkout'],['pur','Purchase'],['cpa','Chi phí/Purchase'],['val','Doanh thu'],['roas','ROAS']];
@@ -25,9 +35,9 @@ const esc=s=>String(s).replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');
 let fresh=false;
 async function get(path,p){
   const key='c:'+path+JSON.stringify(p);
-  try{const h=JSON.parse(localStorage[key]);if(!fresh&&Date.now()-h.t<9e5)return h.d}catch(e){}
+  try{const h=JSON.parse(localStorage[key]);if(!fresh&&!(busy&&p.date_preset==='today')&&Date.now()-h.t<9e5)return h.d}catch(e){}
   let u=API+path+'?'+new URLSearchParams({limit:500,...p,access_token:localStorage.tk}),out=[];
-  while(u){const j=await(await fetch(u)).json();if(j.error)throw Error([4,17,32,613,80000,80004].includes(j.error.code)?'Facebook đang giới hạn số lần gọi. Hãy đợi khoảng 1 giờ rồi thử lại.':j.error.message);out.push(...j.data);u=j.paging&&j.paging.next}
+  while(u){const j=await(await fetch(u)).json();if(j.error)throw Error([4,17,32,613,80000,80004].includes(j.error.code)?'Facebook đang giới hạn số lần gọi. Hãy đợi khoảng 1 giờ rồi thử lại.':j.error.message);if(!j.data)return j;out.push(...j.data);u=j.paging&&j.paging.next}
   try{localStorage[key]=JSON.stringify({t:Date.now(),d:out})}catch(e){}
   return out;
 }
@@ -53,7 +63,7 @@ async function load(){
     const t=await get(id+'/insights',q);
     const d=await get(id+'/insights',{...q,time_increment:range==='maximum'?'monthly':1});
     const c=await get(id+'/insights',{...q,level:'campaign',fields:q.fields+',campaign_id,campaign_name'});
-    const cp=await get(id+'/campaigns',{fields:'daily_budget,lifetime_budget,effective_status'});
+    const cp=await get(id+'/campaigns',{fields:'name,daily_budget,lifetime_budget,effective_status'});
     const as=await get(id+'/adsets',{fields:'campaign_id,daily_budget,effective_status',effective_status:'["ACTIVE"]'});
     fresh=false;
     if(n!==run)return;
@@ -68,15 +78,146 @@ async function load(){
     });
     const s=row(t[0]||{spend:0});
     $('sum').innerHTML=[['Ngân sách ngày đang bật',total],...M.map(m=>[m[1],s[m[0]]])].map(x=>'<div>'+x[0]+'<b>'+F(x[1])+'</b></div>').join('');
-    days=d.map(row);chart();
-    const cols=M.filter(m=>m[0]!=='impressions');
-    $('tb').innerHTML='<tr><th>Tên<th>Ngân sách'+cols.map(m=>'<th>'+m[1]).join('')+'</tr>'+c.map(row).sort((a,b)=>b.spend-a.spend).map(r=>'<tr><td>'+esc(r.campaign_name)+'<td>'+(budget[r.campaign_id]||'-')+cols.map(m=>'<td>'+F(r[m[0]])).join('')+'</tr>').join('');
+    sel.clear();count();$('det').innerHTML='';
+    table('tb',cp.map(x=>({...row(c.find(r=>r.campaign_id===x.id)||{spend:0}),id:x.id,name:x.name,budget:budget[x.id],daily:!!x.daily_budget,kind:'Chiến dịch'})),true);
     $('msg').textContent='Đơn vị tiền: '+cur+(t.length?'':'. Không có dữ liệu trong khoảng này.');
+    await trend();watch();
   }catch(e){fresh=false;if(n===run)$('msg').textContent='Lỗi: '+e.message}
 }
-function chart(){
-  const k=$('met').value,v=days.map(r=>+r[k]||0),max=Math.max(...v,0)||1,w=360/(v.length||1);
-  $('ch').innerHTML=v.length?'<svg viewBox="0 0 360 180"><text x="4" y="12" font-size="10">Cao nhất: '+F(max)+'</text>'+v.map((y,i)=>'<rect x="'+i*w+'" y="'+(162-y/max*142)+'" width="'+w*.8+'" height="'+y/max*142+'" fill="#15803d" onclick="$(\'msg\').textContent=\''+days[i].date_start+': '+F(y)+'\'"/>').join('')+'<text x="0" y="176" font-size="10">'+days[0].date_start+'</text><text x="360" y="176" font-size="10" text-anchor="end">'+days[days.length-1].date_start+'</text></svg>':'';
+const tabs={};
+function table(el,rows,link,key='spend',dir=-1){
+  tabs[el]={rows,link,key,dir};
+  const cols=[['name','Tên'],['budget','Ngân sách'],...M];
+  rows.sort((a,b)=>(key==='name'||key==='budget'?String(a[key]).localeCompare(String(b[key]),'vi',{numeric:true}):(+a[key]||0)-(+b[key]||0))*dir);
+  $(el).innerHTML='<tr><th><input type="checkbox" style="width:auto" onchange="pickAll(\''+el+'\',this.checked)">'+cols.map(m=>'<th onclick="sortBy(\''+el+'\',\''+m[0]+'\')">'+m[1]+(m[0]===key?(dir<0?' ▼':' ▲'):'')).join('')+rows.map(r=>'<tr><td><input type="checkbox" style="width:auto" '+(sel.has(r.id)?'checked':'')+' onchange="pick(\''+el+'\',\''+r.id+'\',this.checked)"><td'+(link?' onclick="detail(\''+r.id+'\')" style="color:#1d4ed8"':'')+'>'+esc(r.name)+'<td>'+esc(r.budget)+M.map(m=>'<td>'+F(r[m[0]])).join('')).join('');
 }
+const sel=new Map();let working=false;
+const count=()=>$('cnt').textContent=sel.size?'Đã chọn '+sel.size+' mục':'Chưa chọn mục nào';
+function pick(el,id,on){on?sel.set(id,tabs[el].rows.find(r=>r.id===id)):sel.delete(id);count()}
+function pickAll(el,on){const t=tabs[el];t.rows.forEach(r=>on?sel.set(r.id,r):sel.delete(r.id));table(el,t.rows,t.link,t.key,t.dir);count()}
+async function send(id,method,p){
+  const j=await(await fetch(API+id,{method,body:new URLSearchParams({...p,access_token:localStorage.tk})})).json();
+  if(j.error)throw Error(j.error.error_user_msg||j.error.message);
+}
+async function act(type){
+  if(working||!sel.size)return;
+  let list=[...sel],p={},n;
+  const names=list.map(([,r])=>r.kind+': '+r.name).join('\n');
+  if(type==='name'){
+    n=prompt('Tên mới'+(list.length>1?' (sẽ thêm số 1, 2, 3…)':''),list.length>1?'':list[0][1].name.replace(' (tắt)',''));
+    if(!n)return;
+  }
+  if(type==='budget'){
+    const skip=list.filter(([,r])=>!r.daily).length;
+    list=list.filter(([,r])=>r.daily);
+    if(!list.length)return alert('Các mục đã chọn không có ngân sách ngày riêng.');
+    n=Number(prompt('Ngân sách NGÀY mới ('+cur+') cho '+list.length+' mục'+(skip?', bỏ qua '+skip+' mục không có ngân sách ngày':'')));
+    if(!(n>0))return;
+    p={daily_budget:Math.round(n*offset())};
+  }
+  if(type==='del'){
+    if(prompt('XÓA '+list.length+' mục, không hoàn tác được:\n'+names+'\n\nGõ XOA để xác nhận')!=='XOA')return;
+  }else{
+    const label={on:'BẬT (sẽ bắt đầu tiêu tiền)',off:'TẮT',name:'Đổi tên',budget:'Đặt ngân sách ngày '+F(n)+' '+cur,copy:'Nhân bản (bản mới ở trạng thái tắt)'}[type];
+    if(!confirm(label+':\n'+list.map(([,r])=>r.kind+': '+r.name).join('\n')))return;
+  }
+  working=true;let ok=0;const errors=[];
+  for(const [i,[id,r]] of list.entries()){
+    $('cnt').textContent='Đang xử lý '+(i+1)+'/'+list.length;
+    try{
+      if(type==='del')await send(id,'DELETE',{});
+      else if(type==='copy')await send(id+'/copies','POST',{status_option:'PAUSED',...(r.kind==='Quảng cáo'?{}:{deep_copy:true})});
+      else await send(id,'POST',type==='on'?{status:'ACTIVE'}:type==='off'?{status:'PAUSED'}:type==='name'?{name:list.length>1?n+' '+(i+1):n}:p);
+      ok++;
+    }catch(e){errors.push(r.name+': '+e.message)}
+  }
+  working=false;
+  Object.keys(localStorage).filter(k=>k.startsWith('c:')).forEach(k=>localStorage.removeItem(k));
+  alert('Thành công '+ok+'/'+list.length+(errors.length?'\nLỗi:\n'+errors.join('\n'):''));
+  load();
+}
+function sortBy(el,k){const t=tabs[el];table(el,t.rows,t.link,k,t.key===k?-t.dir:-1)}
+async function detail(cid){
+  const box=$('det');box.textContent='Đang tải chi tiết…';
+  try{
+    const q={date_preset:$('range').value,fields:'spend,impressions,clicks,ctr,cpm,cpc,actions,action_values'};
+    const sets=await get(cid+'/adsets',{fields:'name,effective_status,daily_budget,lifetime_budget,optimization_goal,start_time,targeting,promoted_object'});
+    const ads=await get(cid+'/ads',{fields:'name,effective_status,adset_id,creative{thumbnail_url,effective_object_story_id}'});
+    const si=await get(cid+'/insights',{...q,level:'adset',fields:q.fields+',adset_id'});
+    const ai=await get(cid+'/insights',{...q,level:'ad',fields:q.fields+',ad_id'});
+    const off=offset();
+    const join=(list,ins,k)=>list.map(x=>({id:x.id,daily:!!x.daily_budget,kind:k==='ad_id'?'Quảng cáo':'Nhóm',...row(ins.find(i=>i[k]===x.id)||{spend:0}),name:x.name+(x.effective_status==='ACTIVE'?'':' (tắt)'),budget:x.daily_budget?F(x.daily_budget/off)+'/ngày':x.lifetime_budget?F(x.lifetime_budget/off)+' trọn đời':'-'}));
+    const pages=new Set();
+    sets.forEach(x=>x.promoted_object&&x.promoted_object.page_id&&pages.add(x.promoted_object.page_id));
+    ads.forEach(x=>{const st=x.creative&&x.creative.effective_object_story_id;if(st)pages.add(st.split('_')[0])});
+    let info='';
+    for(const id of pages){
+      let pg={};try{pg=await get(id,{fields:'name,category,fan_count,link'})}catch(e){pg={name:'Page '+id+' (token không đọc được thông tin)'}}
+      info+='<p><a href="https://facebook.com/'+esc(id)+'">'+esc(pg.name||id)+'</a> '+esc(pg.category||'')+(pg.fan_count?', '+F(pg.fan_count)+' người theo dõi':'')+'</p>';
+    }
+    box.innerHTML='<h3>Nhóm quảng cáo</h3><div class="w"><table id="ts"></table></div>'+sets.map(x=>{const g=x.targeting||{},geo=g.geo_locations||{};return '<p><b>'+esc(x.name)+'</b><br>Mục tiêu: '+esc(x.optimization_goal||'-')+'. Tuổi: '+(g.age_min||'?')+' đến '+(g.age_max||'?')+'. Quốc gia: '+esc((geo.countries||[]).join(', ')||'-')+'. Bắt đầu: '+esc((x.start_time||'').slice(0,10))+'</p>'}).join('')+'<h3>Quảng cáo</h3><div class="w"><table id="ta"></table></div>'+ads.map(x=>x.creative&&x.creative.thumbnail_url?'<p><img src="'+esc(x.creative.thumbnail_url)+'" width="64"> '+esc(x.name)+'</p>':'').join('')+'<h3>Page</h3>'+(info||'<p>Không tìm thấy page.</p>');
+    table('ts',join(sets,si,'adset_id'));table('ta',join(ads,ai,'ad_id'));box.scrollIntoView();
+  }catch(e){box.textContent='Lỗi: '+e.message}
+}
+const offset=()=>['CLP','COP','CRC','HUF','ISK','IDR','JPY','KRW','PYG','TWD','VND'].includes(cur)?1:100;
+async function trend(){
+  const [inc,preset]=$('step').value.split('|');
+  days=(await get($('acc').value+'/insights',{date_preset:preset,time_increment:inc,fields:'spend,impressions,clicks,ctr,cpm,cpc,actions,action_values'})).map(row);
+  chart();
+}
+const growth=(a,b)=>b?((a-b)/b*100>=0?'+':'')+F((a-b)/b*100)+'%':'-';
+function chart(){
+  const k=$('met').value,v=days.map(r=>+r[k]||0),max=Math.max(...v,0)||1,x=i=>v.length>1?8+i*344/(v.length-1):180,y=n=>162-n/max*140;
+  $('pt').textContent='';
+  $('ch').innerHTML=v.length?'<svg viewBox="0 0 360 180"><text x="4" y="12" font-size="10">Cao nhất: '+F(max)+'</text><polyline fill="none" stroke="#15803d" stroke-width="2" points="'+v.map((n,i)=>x(i)+','+y(n)).join(' ')+'"/>'+v.map((n,i)=>'<circle cx="'+x(i)+'" cy="'+y(n)+'" r="4" fill="#15803d" onclick="point('+i+')"/>').join('')+'<text x="0" y="176" font-size="10">'+days[0].date_start+'</text><text x="360" y="176" font-size="10" text-anchor="end">'+days[days.length-1].date_start+'</text></svg>':'';
+  if(v.length>1)point(v.length-1);
+}
+function point(i){const k=$('met').value;$('pt').textContent=days[i].date_start+': '+F(days[i][k])+(i?' ('+growth(+days[i][k],+days[i-1][k])+' so với mốc trước)':'')}
+const rules=()=>JSON.parse(localStorage.rules||'[]');
+function drawRules(){
+  $('rl').innerHTML=rules().map((r,i)=>'<p>'+(r.s==='acc'?'Tổng':'Chiến dịch')+': '+M.find(m=>m[0]===r.m)[1]+' '+(r.o==='>'?'≥':'≤')+' '+F(r.v)+(r.min?' (chi từ '+F(r.min)+')':'')+' <a href="#" onclick="delRule('+i+');return false">Xóa</a></p>').join('');
+}
+function addRule(){
+  if($('rv').value==='')return;
+  localStorage.rules=JSON.stringify([...rules(),{id:Date.now(),s:$('rs').value,m:$('rm').value,o:$('ro').value,v:+$('rv').value,min:+$('rmin').value}]);
+  drawRules();watch();
+}
+function delRule(i){const r=rules();r.splice(i,1);localStorage.rules=JSON.stringify(r);drawRules();watch()}
+function ring(text){
+  if(window.A)A.beep();else if(navigator.vibrate)navigator.vibrate(800);
+  $('log').insertAdjacentHTML('afterbegin','<p><b>'+new Date().toLocaleTimeString('vi-VN')+'</b> '+esc(text)+'</p>');
+}
+let timer,busy=false;
+function watch(){
+  clearInterval(timer);
+  const on=localStorage.np||rules().length;
+  if(window.A)A.keepOn(!!on);
+  if(on&&localStorage.tk){timer=setInterval(check,9e5);check()}
+}
+async function check(){
+  const id=$('acc').value;if(!id||busy)return;busy=true;
+  try{
+    const q={date_preset:'today',fields:'spend,impressions,clicks,ctr,cpm,cpc,actions,action_values'};
+    const t=row((await get(id+'/insights',q))[0]||{spend:0});
+    const c=rules().some(r=>r.s==='camp')?(await get(id+'/insights',{...q,level:'campaign',fields:q.fields+',campaign_id,campaign_name'})).map(row):[];
+    const day=new Date().toDateString();
+    let st=JSON.parse(localStorage['st:'+id]||'{}');if(st.day!==day)st={day,done:{}};
+    if(localStorage.np&&st.pur!==undefined&&t.pur>st.pur)ring('Có thêm '+(t.pur-st.pur)+' purchase, hôm nay: '+t.pur);
+    st.pur=t.pur;
+    rules().forEach(r=>(r.s==='acc'?[t]:c).forEach(d=>{
+      const k=r.id+':'+(d.campaign_id||'acc'),n=+d[r.m]||0;
+      if(!st.done[k]&&+d.spend>0&&+d.spend>=r.min&&(r.o==='>'?n>=r.v:n<=r.v)){st.done[k]=1;ring((d.campaign_name||'Tổng tài khoản')+': '+M.find(m=>m[0]===r.m)[1]+' = '+F(n))}
+    }));
+    localStorage['st:'+id]=JSON.stringify(st);
+  }catch(e){$('msg').textContent='Lỗi kiểm tra rule: '+e.message}
+  busy=false;
+}
+function logout(){
+  if(!confirm('Đăng xuất và xóa token khỏi máy?'))return;
+  Object.keys(localStorage).filter(k=>k==='tk'||k.startsWith('c:')||k.startsWith('st:')).forEach(k=>localStorage.removeItem(k));
+  clearInterval(timer);if(window.A)A.keepOn(false);location.reload();
+}
+M.forEach(m=>$('rm').add(new Option(m[1],m[0])));
+$('np').checked=!!localStorage.np;drawRules();
 if(localStorage.tk)save();else $('cfg').open=true;
 </script></html>
